@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        capability: [None, RegistryRead, RegistryReadInstrumentation]
+        capability: [None, RegistryRead, RegistryReadInstrumentation, RegistryReadInstrumentationCom]
     defaults:
       run:
         shell: powershell
@@ -44,7 +44,7 @@ jobs:
         run: |
           $probeRoot = Join-Path $env:RUNNER_TEMP ('TaskPilot-LPAC-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
           $dependencyRoot = $null
-          if ('${{ matrix.capability }}' -eq 'RegistryReadInstrumentation') {
+          if ('${{ matrix.capability }}' -in @('RegistryReadInstrumentation','RegistryReadInstrumentationCom')) {
             $dependencyRoot = Join-Path $env:RUNNER_TEMP ('TaskPilot-ProbeDeps-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
             $prepared = & .\tools\Get-TaskPilotBuildDependencies.ps1 -DestinationRoot $dependencyRoot
             if (-not $prepared.Verified) { throw 'Pinned compiler dependency preparation failed.' }

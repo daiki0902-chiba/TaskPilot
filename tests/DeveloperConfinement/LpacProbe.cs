@@ -75,6 +75,8 @@ internal static class LpacProbe
     [DllImport("amsi.dll", CharSet=CharSet.Unicode)] private static extern int AmsiInitialize(string name, out IntPtr context);
     [DllImport("amsi.dll", CharSet=CharSet.Unicode)] private static extern int AmsiScanString(IntPtr context, string content, string name, IntPtr session, out uint result);
     [DllImport("amsi.dll")] private static extern void AmsiUninitialize(IntPtr context);
+    [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved, uint mode);
+    [DllImport("ole32.dll")] private static extern void CoUninitialize();
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern bool CreateSymbolicLink(string link, string target, uint flags);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern bool DeleteFile(string file);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern bool MoveFileEx(string source, string destination, uint flags);
@@ -228,11 +230,11 @@ internal static class LpacProbe
             if (capabilities != IntPtr.Zero) { for (uint i = 0; i < capabilityCount; i++) LocalFree(Marshal.ReadIntPtr(capabilities, checked((int)i * IntPtr.Size))); LocalFree(capabilities); }
         }
     }
-    private static bool CapabilitiesMatch(IntPtr token, bool registryRead, bool instrumentation = false)
+    private static bool CapabilitiesMatch(IntPtr token, bool registryRead, bool instrumentation = false, bool com = false)
     {
         int count = TokenCapabilitiesCount(token);
         if (!registryRead) return count == 0;
-        if (count != (instrumentation ? 2 : 1)) return false;
+        if (count != (com ? 3 : instrumentation ? 2 : 1)) return false;
         int length; GetTokenInformation(token, 30, IntPtr.Zero, 0, out length);
         IntPtr value = Marshal.AllocHGlobal(length);
         try
@@ -241,6 +243,7 @@ internal static class LpacProbe
             HashSet<string> expected = new HashSet<string>(StringComparer.Ordinal);
             expected.Add(KnownCapabilitySid("registryRead").Value);
             if (instrumentation) expected.Add(KnownCapabilitySid("lpacInstrumentation").Value);
+            if (com) expected.Add(KnownCapabilitySid("lpacCom").Value);
             for (int i = 0; i < count; i++)
             {
                 int offset = (IntPtr.Size == 8 ? 8 : 4) + i * Marshal.SizeOf(typeof(SidAndAttributes));
@@ -270,7 +273,7 @@ internal static class LpacProbe
         string image = Process.GetCurrentProcess().MainModule.FileName;
         if (!String.Equals(Path.GetFileName(image), "ActualPs2ExeHostProbe.exe", StringComparison.OrdinalIgnoreCase) || !String.Equals(Path.GetFileName(Path.GetDirectoryName(image)), "payload", StringComparison.OrdinalIgnoreCase)) return false;
         IntPtr token; if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TokenQuery, out token)) return false;
-        try { return TokenInt(token, 29) != 0 && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true); }
+        try { int count = TokenCapabilitiesCount(token); return TokenInt(token, 29) != 0 && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true, count == 3); }
         finally { CloseHandle(token); }
     }
     private static bool CopyResource(string resource, string destination)
@@ -282,7 +285,7 @@ internal static class LpacProbe
             return true;
         }
     }
-    private static void ActualHostProbe(string root, string expectedSid, bool registryRead, bool instrumentation, IntPtr attributes, IntPtr environment, IntPtr job, Dictionary<string, object> report)
+    private static void ActualHostProbe(string root, string expectedSid, bool registryRead, bool instrumentation, bool com, IntPtr attributes, IntPtr environment, IntPtr job, Dictionary<string, object> report)
     {
         string image = Path.Combine(Path.Combine(root, "payload"), "ActualPs2ExeHostProbe.exe");
         if (!File.Exists(image)) { report["ActualPs2ExeHostProbeRequested"] = false; return; }
@@ -299,7 +302,7 @@ internal static class LpacProbe
             IntPtr token; if (!OpenProcessToken(process.Process, TokenQuery, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
             try
             {
-                Check(TokenUser(token) == WindowsIdentity.GetCurrent().User.Value && TokenInt(token, 29) != 0 && TokenAppSid(token) == expectedSid && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true), "The actual-host process did not satisfy the same kernel LPAC boundary.");
+                Check(TokenUser(token) == WindowsIdentity.GetCurrent().User.Value && TokenInt(token, 29) != 0 && TokenAppSid(token) == expectedSid && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true, com), "The actual-host process did not satisfy the same kernel LPAC boundary.");
                 report["ActualPs2ExeHostKernelBoundaryVerified"] = true;
             }
             finally { CloseHandle(token); }
@@ -435,7 +438,7 @@ internal static class LpacProbe
                 result["LpacVerificationMethod"] = "AccessCheck: AAP bit absent; ARAP bit present";
                 result["IsLessPrivilegedAppContainer"] = mask == 2;
                 result["CapabilityCount"] = TokenCapabilitiesCount(token);
-                result["CapabilitiesMatchBoundedExperiment"] = CapabilitiesMatch(token, (int)result["CapabilityCount"] > 0, (int)result["CapabilityCount"] == 2);
+                result["CapabilitiesMatchBoundedExperiment"] = CapabilitiesMatch(token, (int)result["CapabilityCount"] > 0, (int)result["CapabilityCount"] >= 2, (int)result["CapabilityCount"] == 3);
             }
             finally { CloseHandle(token); }
             Check((bool)result["IsAppContainer"] && (bool)result["IsLessPrivilegedAppContainer"] && (bool)result["CapabilitiesMatchBoundedExperiment"], "Kernel token does not satisfy LPAC experiment conditions.");
@@ -480,6 +483,9 @@ internal static class LpacProbe
             if ((bool)plan["SyntheticFileSymlinkCreated"]) { bool deniedRead = DeniedRead(link), deniedWrite = DeniedWrite(link); result["LinkEscapeReadDenied"] = deniedRead; result["LinkEscapeWriteDenied"] = deniedWrite; if (!deniedRead || !deniedWrite) securityFailure = true; }
             else result["LinkEscapeChildObservation"] = "NOT_AVAILABLE";
             result["CurrentStage"] = "PowerShell";
+            int comResult = CoInitializeEx(IntPtr.Zero, 2);
+            result["ComInitializationHresult"] = "0x" + unchecked((uint)comResult).ToString("x8", CultureInfo.InvariantCulture);
+            if (comResult >= 0) CoUninitialize();
             try { AmsiProbe(result); } catch (Exception e) { result["AmsiDiagnosticFailure"] = SafeError(e); }
             try { HostProbe(root, result); } catch (Exception e) { result["PowerShellExternalScriptAndModulePassed"] = false; result["PowerShellFailure"] = SafeError(e); result["PowerShellFailureChain"] = SafeErrorChain(e); }
             result["CurrentStage"] = "WinForms";
@@ -503,14 +509,15 @@ internal static class LpacProbe
         finally { Marshal.FreeHGlobal(bytes); }
         return job;
     }
-    private static int Parent(string root, bool registryRead, bool instrumentation = false)
+    private static int Parent(string root, bool registryRead, bool instrumentation = false, bool com = false)
     {
         Dictionary<string, object> report = Record(); report["Status"] = "NOT_READY"; report["NoGuiAuthorization"] = true;
         report["ActualTaskPilotLaunched"] = false; report["RealPersonalPathsOpenedByProbe"] = false;
-        string[] capabilityNames = instrumentation ? new string[] { "registryRead", "lpacInstrumentation" } : registryRead ? new string[] { "registryRead" } : new string[0];
+        string[] capabilityNames = com ? new string[] { "registryRead", "lpacInstrumentation", "lpacCom" } : instrumentation ? new string[] { "registryRead", "lpacInstrumentation" } : registryRead ? new string[] { "registryRead" } : new string[0];
         report["OsPolicyOrTrustChanged"] = false; report["RequestedCapabilities"] = capabilityNames.Length;
         report["RequestedCapabilityNames"] = capabilityNames;
         report["RegistryIsolationVerified"] = false; report["RealUserCapabilitySafetyAudited"] = false;
+        report["ComBrokerIsolationVerified"] = false;
         report["NetworkAccessVerified"] = false; report["WinFormsInteractiveGuiVerified"] = false;
         report["ExperimentOutcome"] = "NOT_RUN"; report["SyntheticProfileCreated"] = false;
         report["OnlyUniqueSyntheticAppContainerProfileApiUsed"] = true;
@@ -642,7 +649,7 @@ internal static class LpacProbe
                 report["LpacVerificationMethod"] = "AccessCheck: AAP bit absent; ARAP bit present; suspended ordinary-AC control";
                 report["ChildKernelAppContainerSidMatchesUniqueProfile"] = TokenAppSid(childToken) == appSid.Value;
                 report["ChildKernelCapabilityCount"] = TokenCapabilitiesCount(childToken);
-                bool exactCapabilities = CapabilitiesMatch(childToken, registryRead, instrumentation); report["ChildKernelExactCapabilitiesMatch"] = exactCapabilities;
+                bool exactCapabilities = CapabilitiesMatch(childToken, registryRead, instrumentation, com); report["ChildKernelExactCapabilitiesMatch"] = exactCapabilities;
                 Check((bool)report["ChildSameOrdinaryUserSid"] && (bool)report["ChildKernelIsAppContainer"] && (bool)report["ChildKernelIsLpac"] && (bool)report["ChildKernelAppContainerSidMatchesUniqueProfile"] && exactCapabilities, "Kernel token did not match requested LPAC conditions.");
             }
             finally { CloseHandle(childToken); }
@@ -664,7 +671,7 @@ internal static class LpacProbe
                 IntPtr controlToken; if (!OpenProcessToken(control.Process, TokenQuery, out controlToken)) throw new Win32Exception(Marshal.GetLastWin32Error());
                 try
                 {
-                    Check(TokenInt(controlToken, 29) != 0 && TokenAppSid(controlToken) == appSid.Value && CapabilitiesMatch(controlToken, registryRead, instrumentation), "The suspended control token did not match the same AppContainer identity.");
+                    Check(TokenInt(controlToken, 29) != 0 && TokenAppSid(controlToken) == appSid.Value && CapabilitiesMatch(controlToken, registryRead, instrumentation, com), "The suspended control token did not match the same AppContainer identity.");
                     uint mask = LpacAccessMask(controlToken);
                     report["SuspendedOrdinaryAppContainerAccessMask"] = mask;
                     Check(mask == 3, "The ordinary AppContainer control must grant both synthetic AAP/ARAP rights.");
@@ -698,7 +705,7 @@ internal static class LpacProbe
             }
             else { report["MeasuredBlocker"] = "MANAGED_CHILD_DID_NOT_REACH_REPORT"; report["ManagedHostAvailable"] = false; report["FileBoundaryExperimentCompleted"] = false; report["ExperimentOutcome"] = "BLOCKED_BEFORE_MANAGED_CHILD_REPORT"; }
             if (!(bool)report["UnexpectedOutsideAccess"] && report.ContainsKey("FileBoundaryExperimentCompleted") && (bool)report["FileBoundaryExperimentCompleted"])
-                ActualHostProbe(root, appSid.Value, registryRead, instrumentation, attributes, environment, job, report);
+                ActualHostProbe(root, appSid.Value, registryRead, instrumentation, com, attributes, environment, job, report);
         }
         catch (Exception e) { report["HarnessError"] = true; report["BoundedError"] = SafeError(e); report["ExperimentOutcome"] = "HARNESS_OR_REQUIRED_CONDITION_FAILED"; }
         finally
@@ -752,6 +759,7 @@ internal static class LpacProbe
         if (args.Length == 2 && args[0] == "--child") return Child(Path.GetFullPath(args[1]));
         if (args.Length == 2 && args[0] == "--registry-read") return Parent(Path.GetFullPath(args[1]), true);
         if (args.Length == 2 && args[0] == "--registry-read-instrumentation") return Parent(Path.GetFullPath(args[1]), true, true);
+        if (args.Length == 2 && args[0] == "--registry-read-instrumentation-com") return Parent(Path.GetFullPath(args[1]), true, true, true);
         if (args.Length != 1) return 2;
         return Parent(Path.GetFullPath(args[0]), false);
     }

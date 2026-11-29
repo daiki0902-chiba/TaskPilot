@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$OutputRoot,[ValidateSet('None','RegistryRead','RegistryReadInstrumentation')][string]$CapabilityProfile='None',[string]$DependencyRoot)
+param([Parameter(Mandatory=$true)][string]$OutputRoot,[ValidateSet('None','RegistryRead','RegistryReadInstrumentation','RegistryReadInstrumentationCom')][string]$CapabilityProfile='None',[string]$DependencyRoot)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2.0
 if([Environment]::OSVersion.Platform-ne[PlatformID]::Win32NT-or$PSVersionTable.PSEdition-ne'Desktop'-or$PSVersionTable.PSVersion.Major-ne5-or$PSVersionTable.PSVersion.Minor-ne1-or-not[Environment]::Is64BitProcess){throw 'This experiment requires Windows PowerShell Desktop 5.1 x64.'}
@@ -25,7 +25,7 @@ $automation=[System.Management.Automation.PSObject].Assembly.Location
 $exe=Join-Path $root 'LpacProbe.exe'
 $compileArguments=@('/nologo','/noconfig','/target:exe','/platform:x64','/langversion:5','/r:System.dll','/r:System.Core.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',('/r:'+$automation),('/out:'+$exe))
 $actualHost=$null
-if($CapabilityProfile-eq'RegistryReadInstrumentation'){
+if($CapabilityProfile-in@('RegistryReadInstrumentation','RegistryReadInstrumentationCom')){
     if(-not$DependencyRoot){throw 'The actual pinned-host comparison requires verified compiler dependencies.'}
     $hostOutputs=@(& (Join-Path $PSScriptRoot 'Build-ActualHostProbe.ps1') -DependencyRoot $DependencyRoot -OutputRoot ($root+'-actual-host'))
     $hostResults=@($hostOutputs|Where-Object {$null-ne$_.PSObject.Properties['HostExePath']})
@@ -46,7 +46,7 @@ $null=@(& $exe $invalid 2>&1)
 if($LASTEXITCODE-eq0-or[IO.File]::Exists($invalid)-or[IO.Directory]::Exists($invalid)){throw 'Direct parent entry did not refuse its invalid root without I/O.'}
 $entries=@([IO.Directory]::GetFileSystemEntries($root))
 if($entries.Count-ne1-or$entries[0]-ine$exe){throw 'Rejected raw parent entry performed scratch I/O.'}
-if($CapabilityProfile-eq'RegistryReadInstrumentation'){& $exe --registry-read-instrumentation $root}elseif($CapabilityProfile-eq'RegistryRead'){& $exe --registry-read $root}else{& $exe $root}
+if($CapabilityProfile-eq'RegistryReadInstrumentationCom'){& $exe --registry-read-instrumentation-com $root}elseif($CapabilityProfile-eq'RegistryReadInstrumentation'){& $exe --registry-read-instrumentation $root}elseif($CapabilityProfile-eq'RegistryRead'){& $exe --registry-read $root}else{& $exe $root}
 $exit=$LASTEXITCODE
 $raw=Join-Path $root 'ParentSummary.json'
 if(-not[IO.File]::Exists($raw)){throw 'The experiment did not produce its required evidence.'}
