@@ -41,6 +41,9 @@ function New-StartupRestoreCase {
     $script:startupRestoreSource=Join-Path $script:BackupDir 'selected.db'
     $sourceStore=Open-TaskPilotStore -DatabasePath $f.Database @providerArgs
     try{$null=New-TaskPilotDatabaseBackup -Store $sourceStore -DestinationPath $script:startupRestoreSource}finally{Close-TaskPilotStore $sourceStore}
+    # Hash the exclusively owned fixture while every SQLite connection is
+    # closed. Get-FileHash read sharing conflicts with native SQLite writers.
+    $f|Add-Member -NotePropertyName OriginalDatabaseSha256 -NotePropertyValue ((Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash)
     $script:TPGuiStore=Open-TaskPilotStore -DatabasePath $f.Database @providerArgs
     $script:startupRestoreOldStore=$script:TPGuiStore
     $script:TPAppLock=New-Object IO.MemoryStream;$script:TPLegacyLock=New-Object IO.MemoryStream
@@ -276,7 +279,7 @@ try{
     Case-Startup 'Confirmed restore pauses before backup and retires the old Store before modal completion' {
         $f=New-StartupRestoreCase
         try{
-            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            $oldHash=$f.OriginalDatabaseSha256;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
             Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource
             Check-StartupRestoreStopped $f $oldHash $sourceHash
             $active=Get-TPGuiActiveDatabasePath -StoreRoot $f.Root
@@ -291,7 +294,7 @@ try{
                 try{
                     $script:startupRestoreFault=$fault
                     $script:form.Enabled=$enabled;$script:NotificationTimer.Enabled=$enabled
-                    $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$pointerHash=(Get-FileHash -LiteralPath $f.Pointer).Hash
+                    $oldHash=$f.OriginalDatabaseSha256;$pointerHash=(Get-FileHash -LiteralPath $f.Pointer).Hash
                     $source=$script:startupRestoreSource
                     if($fault-eq'restore'){$source=Join-Path $f.Root 'invalid.bin';[IO.File]::WriteAllText($source,'Invalid snapshot')}
                     $expectedError=switch($fault){'backup'{'Synthetic backup failure'};'restore'{'SQLite'};'pointer-before'{'Synthetic prepublication pointer failure'}}
@@ -299,6 +302,9 @@ try{
                     Check-Startup ($script:form.Enabled-eq$enabled-and$script:NotificationTimer.Enabled-eq$enabled-and-not$script:NotificationBusy) 'Prepublication failure changed the prior paused/enabled state.'
                     Check-Startup (-not$script:startupRestoreOldStore.Closed-and[object]::ReferenceEquals($script:TPGuiStore,$script:startupRestoreOldStore)) 'Prepublication failure retired the still-active Store.'
                     Check-Startup (-not$script:form.IsDisposed-and-not$script:startupRestoreEvents.Contains('close')) 'Prepublication failure shut down the unchanged application.'
+                    # Recovery must retain the live Store above; close it only
+                    # after those checks, before the native-safe byte comparison.
+                    Close-TPGuiApplication
                     Check-Startup ((Get-FileHash -LiteralPath $f.Pointer).Hash-ceq$pointerHash-and(Get-FileHash -LiteralPath $f.Database).Hash-ceq$oldHash) 'Prepublication failure changed the old selection or database.'
                     $expectedBackups=if($fault-eq'backup'){1}else{2}
                     Check-Startup (@(Get-ChildItem -LiteralPath $script:BackupDir -Filter '*.db' -File).Count-eq$expectedBackups) 'A failed restore deleted a retained backup.'
@@ -311,7 +317,7 @@ try{
             $f=New-StartupRestoreCase
             try{
                 $script:startupRestoreFault=$fault
-                $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+                $oldHash=$f.OriginalDatabaseSha256;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
                 Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource} ('Expected completion failure: '+$fault) 'Synthetic '
                 Check-StartupRestoreStopped $f $oldHash $sourceHash
                 Check-Startup ((Get-TPGuiActiveDatabasePath -StoreRoot $f.Root)-cne$f.Database) 'Postpublication failure reverted the verified pointer.'
@@ -322,7 +328,7 @@ try{
         $f=New-StartupRestoreCase
         try{
             $script:startupRestoreFault='pointer-unknown'
-            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            $oldHash=$f.OriginalDatabaseSha256;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
             Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource} 'An uncertain selection resumed the application.' 'Synthetic uncertain pointer failure'
             Check-StartupRestoreStopped $f $oldHash $sourceHash
         }finally{Close-TPGuiApplication}
@@ -331,7 +337,7 @@ try{
         $f=New-StartupRestoreCase
         try{
             $script:startupRestoreFault='form-cancel'
-            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            $oldHash=$f.OriginalDatabaseSha256;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
             Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource
             Check-StartupRestoreStopped $f $oldHash $sourceHash
             Check-Startup ($script:startupRestoreEvents.Contains('dispose')) 'Cancelled FormClosing left the restored application running.'
