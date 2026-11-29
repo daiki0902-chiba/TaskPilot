@@ -47,6 +47,9 @@ $report=[ordered]@{
     DotSourceSucceeded=$false
     ModuleImportSucceeded=$false
     PowerShellExternalScriptAndModulePassed=$false
+    KernelProfileLookupSucceeded=$false
+    KernelPrivateProfileIoPassed=$false
+    KernelPrivateProfileAncestorChecksPassed=$false
     FailureChain=@()
     TaskPilotLaunched=$false
     WindowsClientGuiVerified=$false
@@ -60,6 +63,23 @@ try{
     $value=Get-TaskPilotSyntheticValue
     $report.ModuleImportSucceeded=$value-is[string]-and$value-ceq'SYNTHETIC_ONLY'
     $report.PowerShellExternalScriptAndModulePassed=$report.DotSourceSucceeded-and$report.ModuleImportSucceeded
+    $profileMethod=$verifierType.GetMethod('GetCurrentSyntheticProfileRoot',([Reflection.BindingFlags]::Public-bor[Reflection.BindingFlags]::Static))
+    $privateProfile=[string]$profileMethod.Invoke($null,[object[]]@())
+    $report.KernelProfileLookupSucceeded=-not[string]::IsNullOrWhiteSpace($privateProfile)
+    $probeDirectory=[IO.Path]::Combine($privateProfile,('TaskPilotSyntheticPath_'+[guid]::NewGuid().ToString('N')))
+    $null=[IO.Directory]::CreateDirectory($probeDirectory)
+    $privateFile=[IO.Path]::Combine($probeDirectory,'synthetic-only.txt')
+    [IO.File]::WriteAllText($privateFile,'SYNTHETIC_ONLY',[Text.UTF8Encoding]::new($false))
+    $report.KernelPrivateProfileIoPassed=[IO.File]::ReadAllText($privateFile)-ceq'SYNTHETIC_ONLY'
+    $cursor=$probeDirectory
+    while($cursor){
+        $attributes=[IO.File]::GetAttributes($cursor)
+        if(($attributes-band[IO.FileAttributes]::ReparsePoint)-ne0){throw 'A synthetic profile ancestor is a reparse point.'}
+        $parent=[IO.Path]::GetDirectoryName($cursor)
+        if($parent-eq$cursor){break}
+        $cursor=$parent
+    }
+    $report.KernelPrivateProfileAncestorChecksPassed=$true
 }catch{
     # Deliberately exclude Message, StackTrace, InvocationInfo and user paths.
     $report.FailureChain=@(Get-TaskPilotSyntheticErrorChain $_.Exception)

@@ -276,6 +276,20 @@ internal static class LpacProbe
         try { int count = TokenCapabilitiesCount(token); return TokenInt(token, 29) != 0 && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true, count == 3); }
         finally { CloseHandle(token); }
     }
+    public static string GetCurrentSyntheticProfileRoot()
+    {
+        Check(IsCurrentSyntheticLpac(), "Only the verified synthetic actual-host child may query its new profile.");
+        IntPtr token; if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TokenQuery, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        IntPtr folder = IntPtr.Zero;
+        try
+        {
+            int status = GetAppContainerFolderPath(TokenAppSid(token), out folder);
+            if (status < 0) Marshal.ThrowExceptionForHR(status);
+            Check(folder != IntPtr.Zero, "The kernel-associated private profile is unavailable.");
+            return Path.GetFullPath(Marshal.PtrToStringUni(folder));
+        }
+        finally { if (folder != IntPtr.Zero) Marshal.FreeCoTaskMem(folder); CloseHandle(token); }
+    }
     private static bool CopyResource(string resource, string destination)
     {
         using (Stream input = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
