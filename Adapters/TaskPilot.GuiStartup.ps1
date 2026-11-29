@@ -161,6 +161,44 @@ function Set-TPGuiActiveDatabasePath {
         $owned=$false
     }finally{if($owned-and[IO.File]::Exists($stage)){[IO.File]::Delete($stage)}}
 }
+function Open-TPGuiExistingDatabaseForStartup {
+    param([Parameter(Mandatory=$true)][string]$StoreRoot,[Parameter(Mandatory=$true)][string]$DatabasePath,[Parameter(Mandatory=$true)][string]$BackupDirectory,[string]$TestProviderAssembly)
+    # The ordinary app holds both cooperative application locks before calling
+    # this helper. No SQLite connection opens the original until a cold,
+    # byte-identical, fully validated snapshot has been retained.
+    $rootFull=Get-TPGuiStoreRootPath $StoreRoot
+    $source=Get-TPGuiValidatedStartupPath $DatabasePath
+    if([IO.Path]::GetDirectoryName($source)-ine$rootFull){throw '起動DBはアプリ保存フォルダー内にある必要があります。'}
+    $pointer=Get-TPGuiValidatedStartupPath (Join-Path $rootFull 'active-store.json')
+    $backupRoot=Get-TPGuiValidatedStartupPath $BackupDirectory
+    if(-not[IO.Directory]::Exists($backupRoot)){throw '起動前バックアップの保存フォルダーがありません。'}
+    $destination=Join-Path $backupRoot ('StartupBackup_'+(Get-Date -Format 'yyyyMMddHHmmssfff')+'_'+[guid]::NewGuid().ToString('N')+'.db')
+    $providerArguments=@{};if($TestProviderAssembly){$providerArguments.TestProviderAssembly=$TestProviderAssembly}
+    $module=Get-TPGuiStartupModule
+    $sourceHash=& $module {param($p) Assert-TPProtectionNoSidecars $p;Assert-TPDatabaseHeader $p;Get-TPProtectionFileHash $p} $source
+    # Restore copies with FileAccess.Read and validates only its private stage.
+    # A recovery sidecar is preserved and stops startup instead of being opened.
+    $backup=Restore-TaskPilotDatabase -BackupPath $source -DatabasePath $destination @providerArguments
+    if($null-eq$backup -or $backup.Verified-ne$true -or $backup.ExistingDatabaseModified-ne$false -or $backup.AppSwitched-ne$false -or [string]$backup.DatabasePath-cne$destination -or [string]$backup.BackupPath-cne$source -or [string]$backup.Sha256-cne$sourceHash){throw '起動前バックアップの検証結果を確認できないため、DBを開きません。'}
+    $hashes=& $module {
+        param($original,$copy)
+        Assert-TPProtectionNoSidecars $original;Assert-TPProtectionNoSidecars $copy
+        [pscustomobject]@{Source=Get-TPProtectionFileHash $original;Backup=Get-TPProtectionFileHash $copy;ByteCount=([IO.FileInfo]$copy).Length}
+    } $source $destination
+    if($hashes.Source-cne$sourceHash -or $hashes.Backup-cne$sourceHash -or [long]$backup.ByteCount-ne[long]$hashes.ByteCount){throw '起動前バックアップの検証中にDBが変わったため、DBを開きません。'}
+    # Control-file publication and the first writable open follow verification.
+    if(-not[IO.File]::Exists($pointer)){Set-TPGuiActiveDatabasePath -StoreRoot $rootFull -DatabasePath $source @providerArguments}
+    return Open-TaskPilotStore -DatabasePath $source @providerArguments
+}
+function Confirm-TPGuiLegacyInspection {
+    $question="既存のTaskPilotデータを検査します。`r`n承諾後に旧CSV・JSONなどを読み取り、検査結果を表示します。`r`n引き継ぎと完全バックアップの実行前には、検査結果を確認してもう一度承諾してください。`r`n`r`n検査を開始しますか？"
+    return [System.Windows.Forms.MessageBox]::Show($question,'TaskPilot データ検査',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question)-eq[System.Windows.Forms.DialogResult]::Yes
+}
+function Get-TPGuiLegacyInspection {
+    param([Parameter(Mandatory=$true)][string]$SourceRoot)
+    if(-not(Confirm-TPGuiLegacyInspection)){throw '旧データの検査を中止しました。旧データは読み取っていません。'}
+    return Test-TaskPilotLegacyData -SourceRoot $SourceRoot
+}
 function Initialize-TPGuiApplication {
     foreach($name in @('TPAppLock','TPLegacyLock','TPGuiStore')){
         $existing=Get-Variable -Name $name -Scope Script -ErrorAction SilentlyContinue
@@ -186,7 +224,7 @@ function Initialize-TPGuiApplication {
     $databaseExists=if(Test-TPGuiIsolatedMode){(Get-TPGuiSandbox).Exists($database)}else{[IO.File]::Exists($database)}
     if(-not$databaseExists){
         if(-not(Test-TPGuiIsolatedMode)-and[IO.Directory]::Exists($LegacyRoot)){
-            $inspection=Test-TaskPilotLegacyData -SourceRoot $LegacyRoot
+            $inspection=Get-TPGuiLegacyInspection -SourceRoot $LegacyRoot
             $reportPath=Join-Path $LogDir ('MigrationInspection_'+[guid]::NewGuid().ToString('N')+'.json')
             [IO.File]::WriteAllText($reportPath,($inspection|ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($true))
             if(-not$inspection.CanImport){throw "旧データの検査で $($inspection.ErrorCount) 件のエラーが見つかりました。元データは変更していません。検査結果: $reportPath"}
@@ -210,10 +248,14 @@ function Initialize-TPGuiApplication {
         $legacyLockPath=Get-TPGuiValidatedStartupPath (Join-Path $LocalAppData 'TaskPilot.storage.lock')
         $script:TPLegacyLock=[IO.File]::Open($legacyLockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
     }
-    $pointerPath=Join-Path $Root 'active-store.json'
-    $pointerExists=if(Test-TPGuiIsolatedMode){(Get-TPGuiSandbox).Exists($pointerPath)}else{[IO.File]::Exists($pointerPath)}
-    if(-not$pointerExists){Set-TPGuiActiveDatabasePath -StoreRoot $Root -DatabasePath $database}
-    $opened=Open-TaskPilotStore -DatabasePath $database
+    if($databaseExists-and-not(Test-TPGuiIsolatedMode)){
+        $opened=Open-TPGuiExistingDatabaseForStartup -StoreRoot $Root -DatabasePath $database -BackupDirectory $BackupDir
+    }else{
+        $pointerPath=Join-Path $Root 'active-store.json'
+        $pointerExists=if(Test-TPGuiIsolatedMode){(Get-TPGuiSandbox).Exists($pointerPath)}else{[IO.File]::Exists($pointerPath)}
+        if(-not$pointerExists){Set-TPGuiActiveDatabasePath -StoreRoot $Root -DatabasePath $database}
+        $opened=Open-TaskPilotStore -DatabasePath $database
+    }
     $script:TPGuiStore=$opened
     Initialize-TPGuiContext -Store $opened -ModulePath (Join-Path $InstallRoot 'Modules/TaskPilot.Storage/TaskPilot.Storage.psm1')
     Assert-TPGuiStoreIntegrity

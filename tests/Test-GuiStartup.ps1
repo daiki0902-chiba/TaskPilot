@@ -5,6 +5,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $script:TPStorageModule=Import-Module (Join-Path $PSScriptRoot '../Modules/TaskPilot.Storage/TaskPilot.Storage.psm1') -Force -PassThru
 . (Join-Path $PSScriptRoot '../Adapters/TaskPilot.GuiStartup.ps1')
+. (Join-Path $PSScriptRoot 'MigrationDomainFixture.ps1')
 $providerArgs=@{};if($TestProviderAssembly){$providerArgs.TestProviderAssembly=$TestProviderAssembly}
 $startupTestRoot=Join-Path ([IO.Path]::GetTempPath()) ('TaskPilotStartup_'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $startupTestRoot
@@ -24,6 +25,34 @@ function New-StartupCase([switch]$Empty){
 }
 function Write-StartupPointer([string]$Path,[string]$Text){[IO.File]::WriteAllText($Path,$Text,[Text.UTF8Encoding]::new($false))}
 function Check-StartupNoStages([string]$Root){Check-Startup (@(Get-ChildItem -LiteralPath $Root -Filter 'active-store.json.*.tmp' -Force).Count-eq0) 'A pointer stage was left behind.'}
+function New-StartupSnapshotCase([switch]$FullPayload){
+    $f=New-StartupCase -Empty:$FullPayload
+    $backup=Join-Path $f.Root 'Backup';$null=[IO.Directory]::CreateDirectory($backup)
+    $f|Add-Member -NotePropertyName Backup -NotePropertyValue $backup
+    if($FullPayload){
+        $legacy=Join-Path $startupTestRoot ('legacy_'+[guid]::NewGuid().ToString('N'))
+        $null=[IO.Directory]::CreateDirectory((Join-Path $legacy 'Data'))
+        foreach($entry in (New-MigrationDomainFixture).GetEnumerator()){
+            [IO.File]::WriteAllText((Join-Path $legacy $entry.Key),$entry.Value,[Text.UTF8Encoding]::new($true))
+        }
+        $inspection=Test-TaskPilotLegacyData -SourceRoot $legacy
+        $legacyBackup=Join-Path $startupTestRoot ('legacy_backup_'+[guid]::NewGuid().ToString('N'))
+        $null=Import-TaskPilotLegacyData -SourceRoot $legacy -DatabasePath $f.Database -BackupRoot $legacyBackup -ExpectedManifestSha256 $inspection.ManifestSha256 -Apply -AcknowledgeWarnings @providerArgs
+    }
+    return $f
+}
+function Reset-StartupSnapshotTrace($Fixture){
+    $script:startupSnapshotSource=$Fixture.Database
+    $script:startupSnapshotFault='';$script:startupSnapshotResult=$null
+    $script:startupSnapshotEvents=New-Object 'Collections.Generic.List[string]'
+}
+function Check-StartupSnapshotFailure($Fixture,[string]$OriginalHash,[string]$PointerHash){
+    Check-Startup ($script:startupSnapshotEvents-notcontains'writable-open'-and$script:startupSnapshotEvents-notcontains'pointer-read') 'A failed startup snapshot reached the original SQLite provider or pointer publication.'
+    Check-Startup ((Get-FileHash -LiteralPath $Fixture.Database -Algorithm SHA256).Hash-ceq$OriginalHash) 'Failed startup changed the original database bytes.'
+    if($PointerHash){Check-Startup ((Get-FileHash -LiteralPath $Fixture.Pointer -Algorithm SHA256).Hash-ceq$PointerHash) 'Failed startup changed the active pointer.'}
+    else{Check-Startup (-not[IO.File]::Exists($Fixture.Pointer)) 'Failed startup created an active pointer.'}
+    Check-StartupNoStages $Fixture.Root
+}
 function Try-StartupLink([string]$Path,[string]$Target){
     try{$null=New-Item -ItemType SymbolicLink -Path $Path -Target $Target -ErrorAction Stop;return $true}
     catch{$script:startupSkips++;Write-Host 'SKIP: creating a symbolic link requires unavailable platform privileges.';return $false}
@@ -234,6 +263,161 @@ try{
         Close-TPGuiApplication
         Check-Startup ($s.Closed -and -not$appLock.CanRead -and -not$legacyLock.CanRead) 'Partial initialization resources were not closed.'
         Close-TPGuiApplication
+    }
+    # These wrappers trace only the public original-file open. The storage
+    # module still performs real copy, hashing and private-stage validation.
+    $startupOriginalOpen=(Get-Command Open-TaskPilotStore).ScriptBlock
+    $startupOriginalRestore=(Get-Command Restore-TaskPilotDatabase).ScriptBlock
+    $startupOriginalConfirm=(Get-Command Confirm-TPGuiLegacyInspection).ScriptBlock
+    $startupOriginalInspect=(Get-Command Test-TaskPilotLegacyData).ScriptBlock
+    try{
+        function Open-TaskPilotStore {
+            param([string]$DatabasePath,[switch]$ReadOnly,[string]$TestProviderAssembly)
+            if($DatabasePath-ceq$script:startupSnapshotSource){
+                if($ReadOnly){$script:startupSnapshotEvents.Add('pointer-read')}
+                else{
+                    Check-Startup ($null-ne$script:startupSnapshotResult-and$script:startupSnapshotResult.Verified) 'Original was opened writable before a verified snapshot.'
+                    Check-Startup ((Get-FileHash -LiteralPath $script:startupSnapshotResult.DatabasePath -Algorithm SHA256).Hash.ToLowerInvariant()-ceq$script:startupSnapshotResult.Sha256) 'Original was opened writable without retained snapshot bytes.'
+                    $script:startupSnapshotEvents.Add('writable-open')
+                }
+            }
+            $arguments=@{};foreach($key in $PSBoundParameters.Keys){$arguments[$key]=$PSBoundParameters[$key]}
+            & $script:TPStorageModule {param($a) Open-TaskPilotStore @a} $arguments
+        }
+        function Restore-TaskPilotDatabase {
+            param([string]$BackupPath,[string]$DatabasePath,[string]$TestProviderAssembly)
+            $script:startupSnapshotEvents.Add('snapshot')
+            if($script:startupSnapshotFault-eq'copy'){throw [IO.IOException]::new('Synthetic startup snapshot copy failure')}
+            $arguments=@{};foreach($key in $PSBoundParameters.Keys){$arguments[$key]=$PSBoundParameters[$key]}
+            $result=& $script:TPStorageModule {param($a) Restore-TaskPilotDatabase @a} $arguments
+            $script:startupSnapshotResult=$result
+            switch($script:startupSnapshotFault){
+                'unverified'{$result.Verified=$false}
+                'metadata-hash'{$result.Sha256=('0'*64)}
+                'snapshot-changed'{[IO.File]::AppendAllText($DatabasePath,'Synthetic changed copy')}
+                'source-changed'{[IO.File]::AppendAllText($BackupPath,'Synthetic external source change')}
+            }
+            return $result
+        }
+        Case-Startup 'Ordinary existing startup retains the entire cold database before pointer creation and writable open' {
+            $f=New-StartupSnapshotCase -FullPayload
+            $before=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+            Reset-StartupSnapshotTrace $f
+            $s=Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $f.Backup @providerArgs
+            try{
+                Check-Startup (($script:startupSnapshotEvents-join',')-ceq'snapshot,pointer-read,writable-open') 'Startup did not verify its backup before pointer creation and writable open.'
+                $backup=$script:startupSnapshotResult
+                Check-Startup ($backup.Verified-and$backup.Sha256-ceq$before.ToLowerInvariant()-and-not$backup.ExistingDatabaseModified-and-not$backup.AppSwitched) 'Snapshot success metadata is incomplete.'
+                Check-Startup ($s.Path-ceq$f.Database-and-not$s.ReadOnly) 'Startup did not return the existing database as the ordinary writable store.'
+                $payload=& $script:TPStorageModule {
+                    param($store)
+                    Assert-TPProtectionStoreIntegrity $store
+                    [pscustomobject]@{Sources=[long](Invoke-TPSql $store 'SELECT COUNT(*) FROM import_source_files' -Mode Scalar);History=[long](Invoke-TPSql $store 'SELECT COUNT(*) FROM monthly_snapshot_revisions' -Mode Scalar);HighWater=[long](Invoke-TPSql $store "SELECT seq FROM sqlite_sequence WHERE name='tasks'" -Mode Scalar)}
+                } $s
+                Check-Startup ($payload.Sources-gt10-and$payload.History-gt0-and$payload.HighWater-eq900) 'Startup lost raw imported files, monthly history or the reserved next ID.'
+            }finally{Close-TaskPilotStore $s}
+            Check-Startup ((Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash-ceq$before) 'Startup changed the cold source database.'
+            Check-Startup ((Get-FileHash -LiteralPath $backup.DatabasePath -Algorithm SHA256).Hash-ceq$before) 'Startup snapshot is not byte-identical to the full original database.'
+            Check-Startup ((Get-TPGuiActiveDatabasePath -StoreRoot $f.Root)-ceq$f.Database) 'Startup changed the selected database.'
+        }
+        Case-Startup 'A pre-existing pointer remains byte-identical after startup protection' {
+            $f=New-StartupSnapshotCase;Reset-StartupSnapshotTrace $f
+            Set-TPGuiActiveDatabasePath -StoreRoot $f.Root -DatabasePath $f.Database @providerArgs
+            $pointerHash=(Get-FileHash -LiteralPath $f.Pointer -Algorithm SHA256).Hash
+            Reset-StartupSnapshotTrace $f
+            $s=Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $f.Backup @providerArgs
+            Close-TaskPilotStore $s
+            Check-Startup (($script:startupSnapshotEvents-join',')-ceq'snapshot,writable-open') 'Existing pointer was republished or opened before backup.'
+            Check-Startup ((Get-FileHash -LiteralPath $f.Pointer -Algorithm SHA256).Hash-ceq$pointerHash) 'Startup rewrote the previous active pointer.'
+        }
+        Case-Startup 'Snapshot failure or untrusted verification metadata stops before pointer creation and original open' {
+            foreach($fault in @('copy','unverified','metadata-hash','snapshot-changed')){
+                foreach($hasPointer in @($false,$true)){
+                    $f=New-StartupSnapshotCase;Reset-StartupSnapshotTrace $f
+                    if($hasPointer){Set-TPGuiActiveDatabasePath -StoreRoot $f.Root -DatabasePath $f.Database @providerArgs}
+                    $before=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+                    $pointerHash=if($hasPointer){(Get-FileHash -LiteralPath $f.Pointer -Algorithm SHA256).Hash}else{''}
+                    Reset-StartupSnapshotTrace $f;$script:startupSnapshotFault=$fault
+                    Reject-Startup {Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $f.Backup @providerArgs} ('Startup accepted snapshot failure: '+$fault)
+                    Check-StartupSnapshotFailure $f $before $pointerHash
+                    $expectedCopies=if($fault-eq'copy'){0}else{1}
+                    Check-Startup (@(Get-ChildItem -LiteralPath $f.Backup -Filter 'StartupBackup_*.db' -File).Count-eq$expectedCopies) 'Startup deleted a retained snapshot after verification failure.'
+                }
+            }
+        }
+        Case-Startup 'An external source change after snapshot is retained and stops startup before original open' {
+            $f=New-StartupSnapshotCase;Reset-StartupSnapshotTrace $f
+            $before=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+            $script:startupSnapshotFault='source-changed'
+            Reject-Startup {Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $f.Backup @providerArgs} 'Startup ignored source change after snapshot.'
+            $changed=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+            Check-Startup ($changed-cne$before) 'Synthetic external source change was overwritten.'
+            Check-StartupSnapshotFailure $f $changed ''
+            Check-Startup ((Get-FileHash -LiteralPath $script:startupSnapshotResult.DatabasePath -Algorithm SHA256).Hash-ceq$before) 'Original pre-change snapshot was not retained.'
+        }
+        Case-Startup 'Cold recovery sidecars, unsupported headers and damaged app schemas preserve original and pointer' {
+            foreach($damage in @('-journal','-wal','-shm','header','schema','history-guard','corrupt')){
+                $f=New-StartupSnapshotCase;Reset-StartupSnapshotTrace $f
+                Set-TPGuiActiveDatabasePath -StoreRoot $f.Root -DatabasePath $f.Database @providerArgs
+                if($damage-in@('-journal','-wal','-shm')){[IO.File]::WriteAllText(($f.Database+$damage),'Preserve recovery evidence')}
+                elseif($damage-eq'header'){[IO.File]::WriteAllText($f.Database,'Unsupported source')}
+                elseif($damage-eq'corrupt'){$bytes=[IO.File]::ReadAllBytes($f.Database);[IO.File]::WriteAllBytes($f.Database,[byte[]]$bytes[0..4095])}
+                else{
+                    $s=& $script:TPStorageModule {param($path,$a) Open-TaskPilotStore -DatabasePath $path @a} $f.Database $providerArgs
+                    try{& $script:TPStorageModule {param($store,$damage) $sql=if($damage-eq'schema'){'PRAGMA user_version=49999'}else{'DROP TRIGGER monthly_revision_no_update'};$null=Invoke-TPSql $store $sql -Mode NonQuery} $s $damage}finally{Close-TaskPilotStore $s}
+                }
+                $before=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+                $pointerHash=(Get-FileHash -LiteralPath $f.Pointer -Algorithm SHA256).Hash
+                Reset-StartupSnapshotTrace $f
+                Reject-Startup {Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $f.Backup @providerArgs} ('Startup accepted damaged source: '+$damage)
+                Check-StartupSnapshotFailure $f $before $pointerHash
+                if($damage-in@('-journal','-wal','-shm')){Check-Startup ([IO.File]::ReadAllText($f.Database+$damage)-ceq'Preserve recovery evidence') 'Startup changed a recovery sidecar.'}
+            }
+        }
+        Case-Startup 'Missing backup directories and linked backup paths stop before original open' {
+            $f=New-StartupSnapshotCase;Reset-StartupSnapshotTrace $f
+            $before=(Get-FileHash -LiteralPath $f.Database -Algorithm SHA256).Hash
+            $missing=Join-Path $f.Root 'MissingBackup'
+            Reject-Startup {Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $missing @providerArgs} 'Startup accepted a missing backup directory.'
+            Check-StartupSnapshotFailure $f $before ''
+            $linked=Join-Path $f.Root 'LinkedBackup'
+            if(Try-StartupLink $linked $f.Backup){
+                Reject-Startup {Open-TPGuiExistingDatabaseForStartup -StoreRoot $f.Root -DatabasePath $f.Database -BackupDirectory $linked @providerArgs} 'Startup followed a linked backup directory.'
+                Check-StartupSnapshotFailure $f $before ''
+                [IO.Directory]::Delete($linked)
+            }
+        }
+        function Confirm-TPGuiLegacyInspection {$script:startupConsentEvents.Add('consent');return $script:startupConsent}
+        function Test-TaskPilotLegacyData {
+            param([string]$SourceRoot)
+            $script:startupConsentEvents.Add('inspection')
+            & $script:TPStorageModule {param($source) Test-TaskPilotLegacyData -SourceRoot $source} $SourceRoot
+        }
+        Case-Startup 'Legacy inspection refusal prevents source inspection and lock acquisition' {
+            $parent=Join-Path $startupTestRoot ('consent_'+[guid]::NewGuid().ToString('N'))
+            $source=Join-Path $parent 'legacy';$null=[IO.Directory]::CreateDirectory((Join-Path $source 'Data'))
+            $script:startupConsent=$false;$script:startupConsentEvents=New-Object 'Collections.Generic.List[string]'
+            Reject-Startup {Get-TPGuiLegacyInspection -SourceRoot $source} 'Declined inspection read legacy data.' '旧データの検査を中止'
+            Check-Startup (($script:startupConsentEvents-join',')-ceq'consent') 'Declined consent invoked the source inspector.'
+            Check-Startup (-not[IO.File]::Exists((Join-Path $parent 'TaskPilot.storage.lock'))) 'Declined consent created a legacy source lock.'
+        }
+        Case-Startup 'Legacy inspection consent precedes the actual synthetic source inspection' {
+            $parent=Join-Path $startupTestRoot ('consent_'+[guid]::NewGuid().ToString('N'))
+            $source=Join-Path $parent 'legacy';$null=[IO.Directory]::CreateDirectory((Join-Path $source 'Data'))
+            foreach($entry in (New-MigrationDomainFixture -CoreOnly).GetEnumerator()){[IO.File]::WriteAllText((Join-Path $source $entry.Key),$entry.Value,[Text.UTF8Encoding]::new($true))}
+            $script:startupConsent=$true;$script:startupConsentEvents=New-Object 'Collections.Generic.List[string]'
+            $inspection=Get-TPGuiLegacyInspection -SourceRoot $source
+            Check-Startup (($script:startupConsentEvents-join',')-ceq'consent,inspection') 'Legacy inspection ran before consent.'
+            Check-Startup ($inspection.CanImport-and$inspection.Counts.tasks-eq3) 'Approved inspection did not inspect the real synthetic fixture.'
+            $lockPath=Join-Path $parent 'TaskPilot.storage.lock'
+            Check-Startup ([IO.File]::Exists($lockPath)) 'Approved inspection did not take the existing source lock.'
+            $lock=[IO.File]::Open($lockPath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None);$lock.Dispose()
+        }
+    }finally{
+        Set-Item Function:\Open-TaskPilotStore -Value $startupOriginalOpen
+        Set-Item Function:\Restore-TaskPilotDatabase -Value $startupOriginalRestore
+        Set-Item Function:\Confirm-TPGuiLegacyInspection -Value $startupOriginalConfirm
+        Set-Item Function:\Test-TaskPilotLegacyData -Value $startupOriginalInspect
     }
     # Exercise the confirmed restore coordinator with real synthetic SQLite
     # snapshots and pointer writes. Only dialogs, forms and timer are replaced.
