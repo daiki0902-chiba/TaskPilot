@@ -223,7 +223,7 @@ function Initialize-TPGuiApplication {
         throw $startupFailure
     }
 }
-function Close-TPGuiApplication {
+function Close-TPGuiCurrentStore {
     $failure=$null
     $storeVariable=Get-Variable -Name TPGuiStore -Scope Script -ErrorAction SilentlyContinue
     if($null-ne$storeVariable -and $null-ne$storeVariable.Value -and -not$storeVariable.Value.Closed){
@@ -231,10 +231,16 @@ function Close-TPGuiApplication {
         try{Close-TaskPilotStore $store}catch{
             $failure=$_
             # Closing a connection also rolls back an interrupted transaction.
-            try{$store.Connection.Dispose();$store.Closed=$true}catch{}
+            try{$store.Connection.Dispose()}catch{}
+            finally{$store.Closed=$true}
         }
     }
     $script:TPGuiStore=$null
+    if($null-ne$failure){throw $failure}
+}
+function Close-TPGuiApplication {
+    $failure=$null
+    try{Close-TPGuiCurrentStore}catch{$failure=$_}
     foreach($name in @('TPLegacyLock','TPAppLock')){
         $variable=Get-Variable -Name $name -Scope Script -ErrorAction SilentlyContinue
         try{if($null-ne$variable -and $null-ne$variable.Value){$variable.Value.Dispose()}}catch{if($null-eq$failure){$failure=$_}}
@@ -245,6 +251,61 @@ function Close-TPGuiApplication {
 function Backup-Data {
     $destination=Join-Path $BackupDir ('TaskPilot_'+(Get-Date -Format 'yyyyMMddHHmmssfff')+'_'+[guid]::NewGuid().ToString('N')+'.db')
     $null=New-TaskPilotDatabaseBackup -Store $script:TPGuiStore -DestinationPath $destination
+}
+function Show-TPGuiRestoreComplete {
+    [System.Windows.Forms.MessageBox]::Show('検証済みの新しいDBへ復元しました。アプリを再起動してください。以前のDBも保管しています。','TaskPilot')|Out-Null
+}
+function Invoke-TPGuiBackupRestore {
+    param([Parameter(Mandatory=$true)][string]$BackupPath)
+    if($script:NotificationBusy){throw '通知画面を閉じてからバックアップを復元してください。'}
+    if($null-eq$script:TPGuiStore-or$script:TPGuiStore.Closed){throw '復元する前に使用中のDBを開いてください。'}
+    $previousDatabase=Get-TPGuiActiveDatabasePath -StoreRoot $Root
+    $timer=$script:NotificationTimer
+    $timerEnabled=[bool]$timer.Enabled;$formEnabled=[bool]$form.Enabled;$notificationBusy=[bool]$script:NotificationBusy
+    $target=Join-Path $Root ('TaskPilot_restored_'+[guid]::NewGuid().ToString('N')+'.db')
+    $publishing=$false;$switched=$false;$failure=$null
+    try{
+        # Modal dialogs pump timer messages. Pause before the pre-restore backup,
+        # and keep old notification/edit callbacks blocked until shutdown.
+        $script:NotificationBusy=$true
+        $timer.Stop()
+        $form.Enabled=$false
+        Backup-Data
+        $null=Restore-TaskPilotDatabase -BackupPath $BackupPath -DatabasePath $target
+        $publishing=$true
+        Set-TPGuiActiveDatabasePath -StoreRoot $Root -DatabasePath $target
+        $switched=$true
+        # Keep the process locks until normal application cleanup, but retire
+        # the old connection before logging or showing another modal dialog.
+        Close-TPGuiCurrentStore
+        Write-ActionLog '復元' ([IO.Path]::GetFileName($target))
+        Show-TPGuiRestoreComplete
+    }catch{$failure=$_}
+    finally{
+        if($publishing-and-not$switched){
+            # An error may arrive after the atomic pointer write. Resume only
+            # when the previous selection can still be positively verified.
+            try{$switched=-not[string]::Equals((Get-TPGuiActiveDatabasePath -StoreRoot $Root),$previousDatabase,[StringComparison]::OrdinalIgnoreCase)}
+            catch{$switched=$true}
+        }
+        if($switched){
+            try{Close-TPGuiCurrentStore}catch{if($null-eq$failure){$failure=$_}}
+            try{$form.Close()}catch{if($null-eq$failure){$failure=$_}}
+            finally{
+                # A failing/cancelled FormClosing handler must not leave a live
+                # main window attached to the retired store after publication.
+                if(-not$form.IsDisposed){try{$form.Dispose()}catch{if($null-eq$failure){$failure=$_}}}
+            }
+        }else{
+            $script:NotificationBusy=$notificationBusy
+            $form.Enabled=$formEnabled
+            if($timerEnabled){$timer.Start()}
+        }
+    }
+    if($null-ne$failure){
+        if($switched){throw [InvalidOperationException]::new('復元後のDB指定が変更されたか確認できないため、以前のDBへの操作を停止しました。DBとバックアップは保管しています。再起動して起動DBを確認してください。 '+$failure.Exception.Message,$failure.Exception)}
+        throw $failure
+    }
 }
 function Restore-GuiBackup {
     if(Test-TPGuiIsolatedMode){
@@ -258,12 +319,6 @@ function Restore-GuiBackup {
         try{if($dialog.ShowDialog($form)-ne[System.Windows.Forms.DialogResult]::OK){return};$selected=$dialog.FileName}finally{$dialog.Dispose()}
     }
     if(-not(Ask-Confirm 'バックアップから新しいDBへ復元します。現在のDBと復元前バックアップは残します。復元後にアプリを終了します。続けますか？')){return}
-    Backup-Data
-    $target=Join-Path $Root ('TaskPilot_restored_'+[guid]::NewGuid().ToString('N')+'.db')
-    $null=Restore-TaskPilotDatabase -BackupPath $selected -DatabasePath $target
-    Set-TPGuiActiveDatabasePath -StoreRoot $Root -DatabasePath $target
-    Write-ActionLog '復元' ([IO.Path]::GetFileName($target))
-    [System.Windows.Forms.MessageBox]::Show('検証済みの新しいDBへ復元しました。アプリを再起動してください。以前のDBも保管しています。','TaskPilot')|Out-Null
-    $form.Close()
+    Invoke-TPGuiBackupRestore -BackupPath $selected
 }
 function Save-TextSafely {throw '旧CSV/JSONへの保存経路はSQLite版では利用できません。'}

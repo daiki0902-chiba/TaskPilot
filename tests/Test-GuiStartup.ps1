@@ -10,7 +10,7 @@ $startupTestRoot=Join-Path ([IO.Path]::GetTempPath()) ('TaskPilotStartup_'+[guid
 $null=New-Item -ItemType Directory -Path $startupTestRoot
 $script:startupPassed=0;$script:startupFailed=0;$script:startupChecks=0;$script:startupSkips=0
 function Check-Startup($Condition,[string]$Message){$script:startupChecks++;if(-not$Condition){throw $Message}}
-function Reject-Startup([scriptblock]$Action,[string]$Message){$rejected=$false;try{$null=&$Action}catch{$rejected=$true};Check-Startup $rejected $Message}
+function Reject-Startup([scriptblock]$Action,[string]$Message,[string]$ExpectedError=''){$rejected=$false;try{$null=&$Action}catch{$rejected=$true;if($ExpectedError-and$_.Exception.Message-notmatch$ExpectedError){throw}};Check-Startup $rejected $Message}
 function Case-Startup([string]$Name,[scriptblock]$Action){try{&$Action;$script:startupPassed++;Write-Output ('PASS: '+$Name)}catch{$script:startupFailed++;Write-Output ('FAIL: '+$Name+' : '+$_.Exception.Message);Write-Output $_.ScriptStackTrace}}
 function New-StartupCase([switch]$Empty){
     $root=Join-Path $startupTestRoot ([guid]::NewGuid().ToString('N'));$null=New-Item -ItemType Directory -Path $root
@@ -27,6 +27,48 @@ function Check-StartupNoStages([string]$Root){Check-Startup (@(Get-ChildItem -Li
 function Try-StartupLink([string]$Path,[string]$Target){
     try{$null=New-Item -ItemType SymbolicLink -Path $Path -Target $Target -ErrorAction Stop;return $true}
     catch{$script:startupSkips++;Write-Host 'SKIP: creating a symbolic link requires unavailable platform privileges.';return $false}
+}
+function Check-StartupRestorePaused {
+    Check-Startup ($script:NotificationBusy-and-not$script:NotificationTimer.Enabled-and-not$script:form.Enabled) 'Restore did not pause notifications, timer and mutating UI.'
+}
+function New-StartupRestoreCase {
+    $script:startupRestoreFault=''
+    $script:startupRestoreOldStore=$null
+    $f=New-StartupCase
+    Set-TPGuiActiveDatabasePath -StoreRoot $f.Root -DatabasePath $f.Database @providerArgs
+    $script:Root=$f.Root;$script:BackupDir=Join-Path $f.Root 'Backup'
+    $null=[IO.Directory]::CreateDirectory($script:BackupDir)
+    $script:startupRestoreSource=Join-Path $script:BackupDir 'selected.db'
+    $sourceStore=Open-TaskPilotStore -DatabasePath $f.Database @providerArgs
+    try{$null=New-TaskPilotDatabaseBackup -Store $sourceStore -DestinationPath $script:startupRestoreSource}finally{Close-TaskPilotStore $sourceStore}
+    $script:TPGuiStore=Open-TaskPilotStore -DatabasePath $f.Database @providerArgs
+    $script:startupRestoreOldStore=$script:TPGuiStore
+    $script:TPAppLock=New-Object IO.MemoryStream;$script:TPLegacyLock=New-Object IO.MemoryStream
+    $script:NotificationBusy=$false
+    $script:startupRestoreFault='';$script:startupRestoreEvents=New-Object 'Collections.Generic.List[string]'
+    $script:NotificationTimer=[pscustomobject]@{Enabled=$true}
+    $script:NotificationTimer|Add-Member ScriptMethod Stop {$this.Enabled=$false}
+    $script:NotificationTimer|Add-Member ScriptMethod Start {$this.Enabled=$true;$script:startupRestoreEvents.Add('timer-start')}
+    $script:form=[pscustomobject]@{Enabled=$true;IsDisposed=$false}
+    $script:form|Add-Member ScriptMethod Close {
+        Check-StartupRestorePaused
+        $script:startupRestoreEvents.Add('close')
+        if($script:startupRestoreFault-eq'form-close'){throw 'Synthetic form close failure'}
+        if($script:startupRestoreFault-ne'form-cancel'){$this.IsDisposed=$true}
+    }
+    $script:form|Add-Member ScriptMethod Dispose {$script:startupRestoreEvents.Add('dispose');$this.IsDisposed=$true}
+    return $f
+}
+function Check-StartupRestoreStopped($Fixture,[string]$OldHash,[string]$SourceHash){
+    Check-StartupRestorePaused
+    Check-Startup ($script:startupRestoreOldStore.Closed-and$null-eq$script:TPGuiStore) 'Published restore retained the old active Store.'
+    Reject-Startup {Add-TaskPilotTask -Store $script:startupRestoreOldStore -Title 'Stale notification write' -RegisteredOn '2026-11-16'} 'A queued callback wrote through its old Store reference.'
+    Check-Startup ($script:form.IsDisposed-and$script:startupRestoreEvents.Contains('close')) 'Published restore failed to request and complete form shutdown.'
+    Check-Startup (-not$script:startupRestoreEvents.Contains('timer-start')) 'Published restore resumed the old timer.'
+    Check-Startup ($script:TPAppLock.CanRead-and$script:TPLegacyLock.CanRead) 'Restore released process locks before normal application cleanup.'
+    Check-Startup ((Get-FileHash -LiteralPath $Fixture.Database -Algorithm SHA256).Hash-ceq$OldHash) 'Restore changed or deleted the previous database.'
+    Check-Startup ((Get-FileHash -LiteralPath $script:startupRestoreSource -Algorithm SHA256).Hash-ceq$SourceHash) 'Restore changed the selected backup.'
+    Check-Startup (@(Get-ChildItem -LiteralPath $script:BackupDir -Filter '*.db' -File).Count-eq2) 'Restore failed to retain the selected and pre-restore backups.'
 }
 try{
     Case-Startup 'A missing pointer never creates or guesses an empty database' {
@@ -189,6 +231,120 @@ try{
         Close-TPGuiApplication
         Check-Startup ($s.Closed -and -not$appLock.CanRead -and -not$legacyLock.CanRead) 'Partial initialization resources were not closed.'
         Close-TPGuiApplication
+    }
+    # Exercise the confirmed restore coordinator with real synthetic SQLite
+    # snapshots and pointer writes. Only dialogs, forms and timer are replaced.
+    $script:startupRestoreBackup=(Get-Command Backup-Data).ScriptBlock
+    $script:startupRestorePointer=(Get-Command Set-TPGuiActiveDatabasePath).ScriptBlock
+    function Backup-Data {
+        Check-StartupRestorePaused
+        $script:startupRestoreEvents.Add('backup')
+        if($script:startupRestoreFault-eq'backup'){throw 'Synthetic backup failure'}
+        & $script:startupRestoreBackup
+    }
+    function Set-TPGuiActiveDatabasePath {
+        param([string]$StoreRoot,[string]$DatabasePath,[string]$TestProviderAssembly)
+        if($script:startupRestoreFault-eq'pointer-before'){throw 'Synthetic prepublication pointer failure'}
+        if($script:startupRestoreFault-eq'pointer-unknown'){[IO.File]::WriteAllText((Join-Path $StoreRoot 'active-store.json'),'{');throw 'Synthetic uncertain pointer failure'}
+        $arguments=@{};foreach($key in $PSBoundParameters.Keys){$arguments[$key]=$PSBoundParameters[$key]}
+        if(-not$arguments.ContainsKey('TestProviderAssembly')-and$providerArgs.ContainsKey('TestProviderAssembly')){$arguments.TestProviderAssembly=$providerArgs.TestProviderAssembly}
+        & $script:startupRestorePointer @arguments
+        if($script:startupRestoreFault-eq'pointer-after'){throw 'Synthetic postpublication pointer failure'}
+    }
+    function Restore-TaskPilotDatabase {
+        param([string]$BackupPath,[string]$DatabasePath)
+        & $script:TPStorageModule {param($backup,$database,$arguments) Restore-TaskPilotDatabase -BackupPath $backup -DatabasePath $database @arguments} $BackupPath $DatabasePath $providerArgs
+    }
+    function Close-TaskPilotStore {
+        param($Store)
+        if($script:startupRestoreFault-eq'store-close'-and[object]::ReferenceEquals($Store,$script:startupRestoreOldStore)){throw 'Synthetic old store close failure'}
+        & $script:TPStorageModule {param($s) Close-TaskPilotStore -Store $s} $Store
+    }
+    function Write-ActionLog {
+        param([string]$Action,[string]$Detail)
+        Check-StartupRestorePaused
+        Check-Startup ($script:startupRestoreOldStore.Closed-and$null-eq$script:TPGuiStore) 'Logging began before retiring the old Store.'
+        $script:startupRestoreEvents.Add('log')
+        if($script:startupRestoreFault-eq'log'){throw 'Synthetic log failure'}
+    }
+    function Show-TPGuiRestoreComplete {
+        Check-StartupRestorePaused
+        Check-Startup ($script:startupRestoreOldStore.Closed-and$null-eq$script:TPGuiStore) 'Success dialog began before retiring the old Store.'
+        $script:startupRestoreEvents.Add('message')
+        if($script:startupRestoreFault-eq'message'){throw 'Synthetic notification dialog failure'}
+    }
+    Case-Startup 'Confirmed restore pauses before backup and retires the old Store before modal completion' {
+        $f=New-StartupRestoreCase
+        try{
+            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource
+            Check-StartupRestoreStopped $f $oldHash $sourceHash
+            $active=Get-TPGuiActiveDatabasePath -StoreRoot $f.Root
+            Check-Startup ($active-cne$f.Database-and(Get-FileHash -LiteralPath $active).Hash-ceq$sourceHash) 'The verified restored snapshot was not selected.'
+            Check-Startup (($script:startupRestoreEvents-join',')-ceq'backup,log,message,close') 'Restore completion ran out of order.'
+        }finally{Close-TPGuiApplication}
+    }
+    Case-Startup 'Backup, restore and prepublication pointer failures resume only the prior UI and timer state' {
+        foreach($fault in @('backup','restore','pointer-before')){
+            foreach($enabled in @($true,$false)){
+                $f=New-StartupRestoreCase
+                try{
+                    $script:startupRestoreFault=$fault
+                    $script:form.Enabled=$enabled;$script:NotificationTimer.Enabled=$enabled
+                    $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$pointerHash=(Get-FileHash -LiteralPath $f.Pointer).Hash
+                    $source=$script:startupRestoreSource
+                    if($fault-eq'restore'){$source=Join-Path $f.Root 'invalid.bin';[IO.File]::WriteAllText($source,'Invalid snapshot')}
+                    $expectedError=switch($fault){'backup'{'Synthetic backup failure'};'restore'{'SQLite'};'pointer-before'{'Synthetic prepublication pointer failure'}}
+                    Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $source} ('Expected restore failure: '+$fault) $expectedError
+                    Check-Startup ($script:form.Enabled-eq$enabled-and$script:NotificationTimer.Enabled-eq$enabled-and-not$script:NotificationBusy) 'Prepublication failure changed the prior paused/enabled state.'
+                    Check-Startup (-not$script:startupRestoreOldStore.Closed-and[object]::ReferenceEquals($script:TPGuiStore,$script:startupRestoreOldStore)) 'Prepublication failure retired the still-active Store.'
+                    Check-Startup (-not$script:form.IsDisposed-and-not$script:startupRestoreEvents.Contains('close')) 'Prepublication failure shut down the unchanged application.'
+                    Check-Startup ((Get-FileHash -LiteralPath $f.Pointer).Hash-ceq$pointerHash-and(Get-FileHash -LiteralPath $f.Database).Hash-ceq$oldHash) 'Prepublication failure changed the old selection or database.'
+                    $expectedBackups=if($fault-eq'backup'){1}else{2}
+                    Check-Startup (@(Get-ChildItem -LiteralPath $script:BackupDir -Filter '*.db' -File).Count-eq$expectedBackups) 'A failed restore deleted a retained backup.'
+                }finally{Close-TPGuiApplication}
+            }
+        }
+    }
+    Case-Startup 'Postpublication pointer, log, dialog, Store close and form close failures still shut down safely' {
+        foreach($fault in @('pointer-after','log','message','store-close','form-close')){
+            $f=New-StartupRestoreCase
+            try{
+                $script:startupRestoreFault=$fault
+                $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+                Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource} ('Expected completion failure: '+$fault) 'Synthetic '
+                Check-StartupRestoreStopped $f $oldHash $sourceHash
+                Check-Startup ((Get-TPGuiActiveDatabasePath -StoreRoot $f.Root)-cne$f.Database) 'Postpublication failure reverted the verified pointer.'
+            }finally{Close-TPGuiApplication}
+        }
+    }
+    Case-Startup 'An uncertain pointer result shuts down without resuming writes to the old Store' {
+        $f=New-StartupRestoreCase
+        try{
+            $script:startupRestoreFault='pointer-unknown'
+            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource} 'An uncertain selection resumed the application.' 'Synthetic uncertain pointer failure'
+            Check-StartupRestoreStopped $f $oldHash $sourceHash
+        }finally{Close-TPGuiApplication}
+    }
+    Case-Startup 'A cancelled form close after publication disposes the paused main window' {
+        $f=New-StartupRestoreCase
+        try{
+            $script:startupRestoreFault='form-cancel'
+            $oldHash=(Get-FileHash -LiteralPath $f.Database).Hash;$sourceHash=(Get-FileHash -LiteralPath $script:startupRestoreSource).Hash
+            Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource
+            Check-StartupRestoreStopped $f $oldHash $sourceHash
+            Check-Startup ($script:startupRestoreEvents.Contains('dispose')) 'Cancelled FormClosing left the restored application running.'
+        }finally{Close-TPGuiApplication}
+    }
+    Case-Startup 'An open notification prevents restore before any backup or UI changes' {
+        $f=New-StartupRestoreCase
+        try{
+            $script:NotificationBusy=$true
+            Reject-Startup {Invoke-TPGuiBackupRestore -BackupPath $script:startupRestoreSource} 'Restore interrupted an existing notification callback.'
+            Check-Startup ($script:form.Enabled-and$script:NotificationTimer.Enabled-and$script:NotificationBusy-and-not$script:startupRestoreOldStore.Closed) 'Rejected restore changed the existing notification/UI state.'
+            Check-Startup ($script:startupRestoreEvents.Count-eq0-and@(Get-ChildItem -LiteralPath $script:BackupDir -Filter '*.db' -File).Count-eq1) 'Rejected restore created an output or entered completion.'
+        }finally{Close-TPGuiApplication}
     }
     Write-Output ('Result: {0} GUI startup cases passed, {1} failed; {2} assertions; {3} privilege skips; no WinForms invoked.'-f$script:startupPassed,$script:startupFailed,$script:startupChecks,$script:startupSkips)
     if($script:startupFailed-gt0){throw 'Headless GUI startup tests failed.'}
