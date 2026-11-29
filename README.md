@@ -8,7 +8,7 @@ PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLite�
 
 [最小構成への移行計画・テスト選定](docs/development/NORMAL-DEVELOPMENT-ja.md)に従い、独立・受入・ローカル専用版の追加開発を停止します。CIは通常版を1回だけビルドし、共通コードの保護検査を1回実行します。専用入口の起動拒否、一般配布の停止、DB用途の検査は維持し、EXE・配布ZIPは公開しません。
 
-[通常版CI 45184776656](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/45184776656)は成功しました。通常8群、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内のテスト専用プロバイダー向け1項目はSKIPとして記録しています。[差分と検証結果](docs/verification/normal-development-20261123.json)を参照してください。
+[通常版CI 46255531384](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46255531384)は成功しました。通常8群、起動/復元23件、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内部の1項目はSKIPとして記録しています。同じ通常EXEを1回ビルドし、専用版は作成していません。[今回の変更と検証結果](docs/verification/single-product-startup-20261129.json)を参照してください。
 
 現在は[同じTaskPilotで既存データを引き継ぐための安全条件](docs/development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。完全バックアップと照合後に同じ通常EXEで確認する方針で、保存先の不存在や新しい保存先指定機能を前提にしません。**現在はNOT_READY**なので、実データへの接続・変換・GUI起動は許可せず、合成データだけで改修を検証します。LPAC追加調査は停止し、過去の祖先検査失敗・COM終了タイムアウトは不合格として保持します。OS保護・一般公開停止も維持します。
 

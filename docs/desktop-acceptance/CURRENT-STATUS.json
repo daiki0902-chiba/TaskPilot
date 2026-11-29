@@ -261,8 +261,8 @@
     "sameUserOsConfinement": "frozen_per_user_request_no_additional_research_or_implementation",
     "noVmFeasibilityRecord": "../verification/no-vm-feasibility-20261123.json",
     "normalHostOnWindows10And11Verified": false,
-    "normalVerificationRecord": "../verification/normal-data-review-20261129.json",
-    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46230128225",
+    "normalVerificationRecord": "../verification/single-product-startup-20261129.json",
+    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46255531384",
     "normalBuilds": 1,
     "dedicatedFlavorBuilds": 0,
     "publicApplicationArtifactsAllowed": false,
@@ -270,7 +270,7 @@
     "sameUserConfinementRecord": "../verification/same-user-confinement-20261129.json",
     "sameUserServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46227000855",
     "sameUserServerCiConclusion": "failure",
-    "normalServerSource": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+    "normalServerSource": "4a48146f1949436d0d19006265cede61e9ff51e0",
     "lpacRequired": false,
     "dedicatedWindowsUserRequired": false,
     "currentPriority": [
@@ -280,7 +280,7 @@
       "ordinary_windows_exe_build_and_client_readiness"
     ],
     "sameUserCompleteIsolationIsNormalGuiPrerequisite": false,
-    "normalDataVerificationRecord": "../verification/normal-data-review-20261129.json",
+    "normalDataVerificationRecord": "../verification/single-product-startup-20261129.json",
     "normalGuiReadiness": "NOT_READY",
     "normalGuiReadinessReason": "Target Windows package/origin acceptance, complete TaskPilot-folder archival, working-copy integrity/restore evidence and client GUI behavior remain unverified. Existing data presence is not itself a failure.",
     "preservedLpacFailures": {
@@ -299,6 +299,6 @@
     "emptyWindowsProfileRequired": false,
     "arbitraryDataRootFeatureRequired": false,
     "newGuiOrDedicatedExeRequired": false,
-    "normalCodeAwaitingNativeVerification": "ba9096c975225b9b071a9d17192ed4fc8166b0d0"
+    "normalStartupProtectionSource": "ba9096c975225b9b071a9d17192ed4fc8166b0d0"
   }
 }
