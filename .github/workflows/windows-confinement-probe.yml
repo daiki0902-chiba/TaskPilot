@@ -43,7 +43,13 @@ jobs:
       - name: Probe kernel confinement using synthetic fixtures only
         run: |
           $probeRoot = Join-Path $env:RUNNER_TEMP ('TaskPilot-LPAC-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
-          & .\tests\DeveloperConfinement\Invoke-LpacProbe.ps1 -OutputRoot $probeRoot -CapabilityProfile '${{ matrix.capability }}'
+          $dependencyRoot = $null
+          if ('${{ matrix.capability }}' -eq 'RegistryReadInstrumentation') {
+            $dependencyRoot = Join-Path $env:RUNNER_TEMP ('TaskPilot-ProbeDeps-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+            $prepared = & .\tools\Get-TaskPilotBuildDependencies.ps1 -DestinationRoot $dependencyRoot
+            if (-not $prepared.Verified) { throw 'Pinned compiler dependency preparation failed.' }
+          }
+          & .\tests\DeveloperConfinement\Invoke-LpacProbe.ps1 -OutputRoot $probeRoot -CapabilityProfile '${{ matrix.capability }}' -DependencyRoot $dependencyRoot
 
       # Diagnostic sources are not another TaskPilot build or GUI entry.
       # A successful experiment is never application launch authorization.

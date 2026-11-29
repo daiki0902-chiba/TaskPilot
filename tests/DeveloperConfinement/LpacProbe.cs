@@ -265,6 +265,71 @@ internal static class LpacProbe
         }
         finally { Marshal.FreeHGlobal(value); }
     }
+    public static bool IsCurrentSyntheticLpac()
+    {
+        string image = Process.GetCurrentProcess().MainModule.FileName;
+        if (!String.Equals(Path.GetFileName(image), "ActualPs2ExeHostProbe.exe", StringComparison.OrdinalIgnoreCase) || !String.Equals(Path.GetFileName(Path.GetDirectoryName(image)), "payload", StringComparison.OrdinalIgnoreCase)) return false;
+        IntPtr token; if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TokenQuery, out token)) return false;
+        try { return TokenInt(token, 29) != 0 && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true); }
+        finally { CloseHandle(token); }
+    }
+    private static bool CopyResource(string resource, string destination)
+    {
+        using (Stream input = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+        {
+            if (input == null) return false;
+            using (FileStream output = File.Open(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None)) input.CopyTo(output);
+            return true;
+        }
+    }
+    private static void ActualHostProbe(string root, string expectedSid, bool registryRead, bool instrumentation, IntPtr attributes, IntPtr environment, IntPtr job, Dictionary<string, object> report)
+    {
+        string image = Path.Combine(Path.Combine(root, "payload"), "ActualPs2ExeHostProbe.exe");
+        if (!File.Exists(image)) { report["ActualPs2ExeHostProbeRequested"] = false; return; }
+        report["ActualPs2ExeHostProbeRequested"] = true; report["ActualPs2ExeHostCompatible"] = false;
+        Check(registryRead && instrumentation, "The actual-host comparison is restricted to the explicit instrumentation experiment.");
+        StartupInfoEx startup = new StartupInfoEx(); startup.StartupInfo.cb = Marshal.SizeOf(typeof(StartupInfoEx)); startup.AttributeList = attributes;
+        ProcessInformation process = new ProcessInformation(); bool created = false;
+        try
+        {
+            if (!CreateProcess(image, new StringBuilder("\"" + image + "\""), IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | CreateSuspended | CreateNoWindow | CreateUnicodeEnvironment, environment, Path.Combine(root, "private-data"), ref startup, out process))
+            { report["ActualPs2ExeHostCreateProcessError"] = Marshal.GetLastWin32Error(); return; }
+            created = true;
+            if (!AssignProcessToJobObject(job, process.Process)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            IntPtr token; if (!OpenProcessToken(process.Process, TokenQuery, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            try
+            {
+                Check(TokenUser(token) == WindowsIdentity.GetCurrent().User.Value && TokenInt(token, 29) != 0 && TokenAppSid(token) == expectedSid && LpacAccessMask(token) == 2 && CapabilitiesMatch(token, true, true), "The actual-host process did not satisfy the same kernel LPAC boundary.");
+                report["ActualPs2ExeHostKernelBoundaryVerified"] = true;
+            }
+            finally { CloseHandle(token); }
+            if (ResumeThread(process.Thread) == UInt32.MaxValue) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (WaitForSingleObject(process.Process, 45000) != 0)
+            {
+                report["ActualPs2ExeHostTimedOut"] = true;
+                TerminateProcess(process.Process, 3); WaitForSingleObject(process.Process, 5000);
+            }
+            uint exit; if (!GetExitCodeProcess(process.Process, out exit)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            report["ActualPs2ExeHostExitCode"] = exit;
+            string output = Path.Combine(Path.Combine(root, "private-data"), "ActualPs2ExeHostSummary.json");
+            if (File.Exists(output))
+            {
+                Dictionary<string, object> child = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(output));
+                report["ActualPs2ExeHost"] = child;
+                object passed;
+                report["ActualPs2ExeHostCompatible"] = exit == 0 && child.TryGetValue("PowerShellExternalScriptAndModulePassed", out passed) && passed is bool && (bool)passed;
+            }
+            else report["ActualPs2ExeHostReportAvailable"] = false;
+        }
+        finally
+        {
+            if (created)
+            {
+                if (WaitForSingleObject(process.Process, 0) != 0) { TerminateProcess(process.Process, 4); WaitForSingleObject(process.Process, 5000); }
+                CloseHandle(process.Thread); CloseHandle(process.Process);
+            }
+        }
+    }
     private static bool DeniedRead(string file)
     {
         try { using (FileStream stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { stream.ReadByte(); } return false; }
@@ -490,6 +555,8 @@ internal static class LpacProbe
             Directory.CreateDirectory(Path.Combine(data, "Profile\\AppData\\Local"));
             Directory.CreateDirectory(Path.Combine(data, "Profile\\AppData\\Roaming"));
             string image = Path.Combine(payload, "LpacProbe.exe"); File.Copy(Process.GetCurrentProcess().MainModule.FileName, image, false);
+            if (CopyResource("TaskPilot.SyntheticActualHost", Path.Combine(payload, "ActualPs2ExeHostProbe.exe")))
+                CopyResource("TaskPilot.SyntheticActualHostConfig", Path.Combine(payload, "ActualPs2ExeHostProbe.exe.config"));
             File.WriteAllText(Path.Combine(payload, "external.ps1"), "$script:TaskPilotSyntheticExternalFlag=$true\r\n", new UTF8Encoding(true));
             File.WriteAllText(Path.Combine(payload, "synthetic.psm1"), "function Get-TaskPilotSyntheticValue { 'SYNTHETIC_ONLY' }; Export-ModuleMember -Function Get-TaskPilotSyntheticValue\r\n", new UTF8Encoding(true));
             foreach (string fixture in new string[] { "normal-default", "normal-all-app-packages", "normal-everyone", "other-private" })
@@ -630,6 +697,8 @@ internal static class LpacProbe
                 report["ExperimentOutcome"] = (bool)report["HarnessError"] || (bool)report["UnexpectedOutsideAccess"] ? "EXPERIMENT_FAILED" : "SYNTHETIC_LPAC_CORE_OBSERVED_NO_GUI_AUTHORIZATION";
             }
             else { report["MeasuredBlocker"] = "MANAGED_CHILD_DID_NOT_REACH_REPORT"; report["ManagedHostAvailable"] = false; report["FileBoundaryExperimentCompleted"] = false; report["ExperimentOutcome"] = "BLOCKED_BEFORE_MANAGED_CHILD_REPORT"; }
+            if (!(bool)report["UnexpectedOutsideAccess"] && report.ContainsKey("FileBoundaryExperimentCompleted") && (bool)report["FileBoundaryExperimentCompleted"])
+                ActualHostProbe(root, appSid.Value, registryRead, instrumentation, attributes, environment, job, report);
         }
         catch (Exception e) { report["HarnessError"] = true; report["BoundedError"] = SafeError(e); report["ExperimentOutcome"] = "HARNESS_OR_REQUIRED_CONDITION_FAILED"; }
         finally

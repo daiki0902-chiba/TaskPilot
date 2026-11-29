@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$OutputRoot,[ValidateSet('None','RegistryRead','RegistryReadInstrumentation')][string]$CapabilityProfile='None')
+param([Parameter(Mandatory=$true)][string]$OutputRoot,[ValidateSet('None','RegistryRead','RegistryReadInstrumentation')][string]$CapabilityProfile='None',[string]$DependencyRoot)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2.0
 if([Environment]::OSVersion.Platform-ne[PlatformID]::Win32NT-or$PSVersionTable.PSEdition-ne'Desktop'-or$PSVersionTable.PSVersion.Major-ne5-or$PSVersionTable.PSVersion.Minor-ne1-or-not[Environment]::Is64BitProcess){throw 'This experiment requires Windows PowerShell Desktop 5.1 x64.'}
@@ -23,7 +23,19 @@ $source=Join-Path $PSScriptRoot 'LpacProbe.cs'
 $compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
 $automation=[System.Management.Automation.PSObject].Assembly.Location
 $exe=Join-Path $root 'LpacProbe.exe'
-$compileOutput=@(& $compiler /nologo /noconfig /target:exe /platform:x64 /langversion:5 /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll ('/r:'+$automation) ('/out:'+$exe) $source 2>&1)
+$compileArguments=@('/nologo','/noconfig','/target:exe','/platform:x64','/langversion:5','/r:System.dll','/r:System.Core.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',('/r:'+$automation),('/out:'+$exe))
+$actualHost=$null
+if($CapabilityProfile-eq'RegistryReadInstrumentation'){
+    if(-not$DependencyRoot){throw 'The actual pinned-host comparison requires verified compiler dependencies.'}
+    $hostOutputs=@(& (Join-Path $PSScriptRoot 'Build-ActualHostProbe.ps1') -DependencyRoot $DependencyRoot -OutputRoot ($root+'-actual-host'))
+    $hostResults=@($hostOutputs|Where-Object {$null-ne$_.PSObject.Properties['HostExePath']})
+    if($hostResults.Count-ne1-or$hostResults[0].CompilerVersion-cne'1.0.17'){throw 'Expected exactly one pinned actual-host artifact.'}
+    $actualHost=$hostResults[0]
+    $compileArguments+=('/resource:'+$actualHost.HostExePath+',TaskPilot.SyntheticActualHost')
+    $compileArguments+=('/resource:'+$actualHost.HostConfigPath+',TaskPilot.SyntheticActualHostConfig')
+}
+$compileArguments+=$source
+$compileOutput=@(& $compiler @compileArguments 2>&1)
 if($LASTEXITCODE-ne0){throw ('Probe compilation failed: '+($compileOutput-join[Environment]::NewLine))}
 $null=@(& $exe --child $root 2>&1)
 if($LASTEXITCODE-eq0){throw 'Direct child entry under an ordinary token did not refuse.'}
@@ -39,6 +51,10 @@ $exit=$LASTEXITCODE
 $raw=Join-Path $root 'ParentSummary.json'
 if(-not[IO.File]::Exists($raw)){throw 'The experiment did not produce its required evidence.'}
 $report=Get-Content -LiteralPath $raw -Raw -Encoding UTF8|ConvertFrom-Json
+if($null-ne$actualHost){
+    $report|Add-Member -NotePropertyName ActualHostCompilerVersion -NotePropertyValue $actualHost.CompilerVersion -Force
+    $report|Add-Member -NotePropertyName ActualHostSyntheticSourceSha256 -NotePropertyValue $actualHost.SourceSha256 -Force
+}
 $report|Add-Member -NotePropertyName CapabilityProfile -NotePropertyValue $CapabilityProfile -Force
 $report|Add-Member -NotePropertyName DirectEntryRejectionChecks -NotePropertyValue 2 -Force
 $report|Add-Member -NotePropertyName DirectEntryRejectionChecksPassed -NotePropertyValue $true -Force
