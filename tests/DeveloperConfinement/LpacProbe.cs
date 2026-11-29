@@ -298,6 +298,9 @@ internal static class LpacProbe
     {
         using (Runspace space = RunspaceFactory.CreateRunspace(new SyntheticHost()))
         {
+            // Match the actual pinned ps2exe 1.0.17 -STA host (line 2550).
+            // STAThread on Main alone does not set the pipeline thread.
+            space.ApartmentState = System.Threading.ApartmentState.STA;
             space.Open();
             using (PowerShell shell = PowerShell.Create())
             {
@@ -471,6 +474,8 @@ internal static class LpacProbe
             string[] initialEntries = Directory.GetFileSystemEntries(root);
             Check(initialEntries.Length == 1 && String.Equals(initialEntries[0], self, StringComparison.OrdinalIgnoreCase), "The new scratch directory must contain only this compiled probe.");
             scratchValidated = true;
+            Dictionary<string, object> parentAmsi = Record(); report["UnconfinedParentBenignAmsiControl"] = parentAmsi;
+            try { AmsiProbe(parentAmsi); } catch (Exception e) { parentAmsi["AmsiDiagnosticFailure"] = SafeError(e); }
             int hr = CreateAppContainerProfile(profileName, "Synthetic TaskPilot CI probe", "Synthetic LPAC feasibility only; no app authorization", IntPtr.Zero, 0, out sid);
             report["ProfileCreateHresult"] = hr;
             if (hr != 0) { report["MeasuredBlocker"] = "APP_CONTAINER_PROFILE_CREATION_FAILED_OR_NON_UNIQUE"; report["ExperimentOutcome"] = "BLOCKED_BEFORE_CHILD_CREATION"; return 0; }
