@@ -1,6 +1,8 @@
 # 通常版のローカル実機検証と起動ホスト
 
-2026-11-23調査。通常版だけを製品として開発する。追加の専用EXE・専用保存モードは作らない。一般公開停止と既存モードの起動拒否は維持する。
+2026-11-29更新。通常版だけを製品として開発する。追加の専用製品EXE・専用保存モードは作らない。一般公開停止と既存モードの起動拒否は維持する。
+
+同じ固定ps2exe・ビルド設定による合成ホストをWindows Server CIで実測した。LPACに`registryRead`・`lpacInstrumentation`・`lpacCom`を明示したケースでは外部PS1/PSM1読み込みが成功した。ただし保存先の祖先検査はアクセス拒否となり、通常TaskPilot本体・Windows 10/11 GUI・実Excel・セキュリティプロバイダーとの正常連携は未検証。2機能許可のケースはCOM初期化失敗と終了タイムアウトで不合格である。[結果と停止理由](SAME-USER-CONFINEMENT-ja.md)を参照し、ホスト読み込み成功を実機起動許可に転用しない。
 
 ## 通常EXEと正式受入EXEの違い
 
@@ -33,15 +35,15 @@ Windows 10/11の既定設定、WDAC/AppLocker/SmartScreen/Defender、取得元�
 
 `$env:LOCALAPPDATA`だけを書き換えたり、EXEを別フォルダーにコピーしたりしても保存先の分離は保証できない。通常版は専用sandboxではなく、そのWindowsユーザーがアクセスできるファイルを選択して復元・出力できる。
 
-最新方針でVMは必須にしない。[同じPCの専用標準Windowsユーザーによる代替策](NO-VM-LOCAL-TESTING-ja.md)を検討する。通常のKnownFolder・TEMP・Officeユーザー設定は分かれるが、他ユーザー領域・Public・共有・追加ディスクの権限まで自動遮断しない。ユーザーを切り替えるだけで全面隔離したとは扱わない。普段と同じユーザーでの保存先切替だけによる完全隔離は保証できず、今回追加していない。
+最新方針でVMと専用Windowsユーザーを前提にしない。[保存経路・専用ユーザー案の履歴](NO-VM-LOCAL-TESTING-ja.md)と、[同じユーザーのOS隔離を調べる合成試作](SAME-USER-CONFINEMENT-ja.md)を参照。普段と同じユーザーでの保存先切替だけによる完全隔離は保証できず、今回追加していない。LPACプローブが成功しても、実際の通常ps2exeホスト・SQLite・外部Excelの互換性確認の代わりにはならない。
 
 旧`tools/Test-TaskPilotAcceptancePackage.ps1:273`のFirstUse検査は、実KnownFolder配下の6つの既知のデータ・ログ・バックアップ・ロック名の存在を調べる。旧データの内容は読まない。ただし旧受入パッケージ構造・証跡と`IndependentTestModeSupported=true`を要求するため、現在の通常版へそのまま使えない。新しい通常ローカル検証の完成した入口として案内しない。調査中に実ユーザーの領域へこの検査を実行していない。
 
 ## 起動前に残る条件
 
 1. 対象ソースと一致した通常版ビルド、必要な回帰試験結果、固定依存ファイルの整合性を確認する。一般公開や別製品モードの許可を付けない。
-2. 専用標準Windowsユーザーを採用できるか、架空データだけを扱う環境か確認する。旧データがあれば削除や名前変更で検査を通さず、その環境を使用しない。
+2. 合成LPACプローブの実行基盤・アクセス拒否を確認し、通常版へ安全に接続できるか判断する。既存データを削除・名前変更して通過させない。
 3. 対象PCの既存ポリシーを変更せず確認し、通常EXEと同じ固定コンパイラーによる無害なホスト試験で外部スクリプト・モジュールの動作を確認する。取得元による拒否やOSの警告があれば停止する。
-4. 条件を満たしてから通常版を引数なしで起動し、Windows 10/11のGUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。
+4. 条件を満たしてから、誤った通常起動も拒否できる検証済みの入口で共通の通常版GUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。
 
 参考: [Windows PowerShell 5.1の実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)、[標準認証マネージャーのAPI](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.runspaces.initialsessionstate.authorizationmanager?view=powershellsdk-1.1.0)。

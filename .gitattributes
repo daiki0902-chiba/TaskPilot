@@ -22,3 +22,4 @@ docs/verification/isolated-mode-*.json -text
 docs/verification/isolated-mode-*.txt -text
 docs/verification/isolation-fix-*.json -text
 docs/verification/isolation-fix-*.txt -text
+docs/verification/same-user-confinement-*/*.json -text whitespace=cr-at-eol

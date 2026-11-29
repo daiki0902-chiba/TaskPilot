@@ -1,0 +1,143 @@
+﻿{
+    "Status":  "NOT_READY",
+    "NoGuiAuthorization":  true,
+    "ActualTaskPilotLaunched":  false,
+    "RealPersonalPathsOpenedByProbe":  false,
+    "OsPolicyOrTrustChanged":  false,
+    "RequestedCapabilities":  0,
+    "RequestedCapabilityNames":  [
+
+                                 ],
+    "RegistryIsolationVerified":  false,
+    "RealUserCapabilitySafetyAudited":  false,
+    "ComBrokerIsolationVerified":  false,
+    "NetworkAccessVerified":  false,
+    "WinFormsInteractiveGuiVerified":  false,
+    "ExperimentOutcome":  "BLOCKED_BEFORE_MANAGED_CHILD_REPORT",
+    "SyntheticProfileCreated":  true,
+    "OnlyUniqueSyntheticAppContainerProfileApiUsed":  true,
+    "ActualNormalPs2exeLoaderVerified":  false,
+    "AllApplicationPackagesOptOutRequested":  true,
+    "HarnessError":  false,
+    "UnexpectedOutsideAccess":  false,
+    "ProfileCleanupSucceeded":  true,
+    "UnconfinedParentBenignAmsiControl":  {
+                                              "AmsiSampleIsBenign":  true,
+                                              "AmsiDetectionOfMalwareVerified":  false,
+                                              "AmsiInitializeHresult":  "0x00000000",
+                                              "AmsiInitialized":  true,
+                                              "AmsiScanHresult":  "0x80070015",
+                                              "AmsiScanResult":  1,
+                                              "AmsiBenignScanCallSucceeded":  false
+                                          },
+    "ProfileCreateHresult":  0,
+    "OwnSyntheticPrivateDataLowIntegrityLabelSet":  true,
+    "SyntheticFileSymlinkCreated":  true,
+    "NewSyntheticProfileFolderQueryHresult":  0,
+    "EnvironmentAttempts":  [
+                                {
+                                    "Variant":  0,
+                                    "AddedPrivateEnvironmentKeys":  [
+
+                                                                    ],
+                                    "ProcessCreated":  false,
+                                    "Win32Error":  203
+                                },
+                                {
+                                    "Variant":  1,
+                                    "AddedPrivateEnvironmentKeys":  [
+                                                                        "USERPROFILE"
+                                                                    ],
+                                    "ProcessCreated":  false,
+                                    "Win32Error":  203
+                                },
+                                {
+                                    "Variant":  2,
+                                    "AddedPrivateEnvironmentKeys":  [
+                                                                        "USERPROFILE",
+                                                                        "LOCALAPPDATA",
+                                                                        "APPDATA"
+                                                                    ],
+                                    "ProcessCreated":  true,
+                                    "Win32Error":  0
+                                }
+                            ],
+    "ParentProcessPolicyHintPreserved":  false,
+    "ChildEnvironmentUsesAllowlist":  true,
+    "ChildInheritedCiCredentials":  false,
+    "CreateProcessWin32Error":  203,
+    "SuccessfulEnvironmentVariant":  2,
+    "ChildCreated":  true,
+    "KillOnJobCloseEnabled":  true,
+    "ChildSameOrdinaryUserSid":  true,
+    "ChildKernelIsAppContainer":  true,
+    "Win32TokenClass46Error":  87,
+    "NativeTokenClass46Status":  "0xc0000003",
+    "NativeTokenClass46ReturnedLength":  0,
+    "ChildKernelLpacAccessMask":  2,
+    "ChildKernelIsLpac":  true,
+    "LpacVerificationMethod":  "AccessCheck: AAP bit absent; ARAP bit present; suspended ordinary-AC control",
+    "ChildKernelAppContainerSidMatchesUniqueProfile":  true,
+    "ChildKernelCapabilityCount":  0,
+    "ChildKernelExactCapabilitiesMatch":  true,
+    "SuspendedOrdinaryAppContainerAccessMask":  3,
+    "SuspendedOrdinaryAppContainerControlVerified":  true,
+    "OrdinaryAppContainerControlEverResumed":  false,
+    "ChildExitCode":  2148734722,
+    "MeasuredBlocker":  "MANAGED_CHILD_DID_NOT_REACH_REPORT",
+    "ManagedHostAvailable":  false,
+    "FileBoundaryExperimentCompleted":  false,
+    "SyntheticNormalCanariesUnchanged":  true,
+    "ProfileDeleteHresult":  0,
+    "CapabilityProfile":  "None",
+    "DirectEntryRejectionChecks":  2,
+    "DirectEntryRejectionChecksPassed":  true,
+    "ObservedPolicyBefore":  [
+                                 {
+                                     "Scope":  "MachinePolicy",
+                                     "Policy":  "Undefined"
+                                 },
+                                 {
+                                     "Scope":  "UserPolicy",
+                                     "Policy":  "Undefined"
+                                 },
+                                 {
+                                     "Scope":  "Process",
+                                     "Policy":  "Undefined"
+                                 },
+                                 {
+                                     "Scope":  "CurrentUser",
+                                     "Policy":  "Undefined"
+                                 },
+                                 {
+                                     "Scope":  "LocalMachine",
+                                     "Policy":  "Unrestricted"
+                                 }
+                             ],
+    "ObservedPolicyAfter":  [
+                                {
+                                    "Scope":  "MachinePolicy",
+                                    "Policy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "UserPolicy",
+                                    "Policy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "Process",
+                                    "Policy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "CurrentUser",
+                                    "Policy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "LocalMachine",
+                                    "Policy":  "Unrestricted"
+                                }
+                            ],
+    "ObservedPoliciesUnchanged":  true,
+    "SourceCommit":  "5abb7f778a57bd70bc0aea65e9d598ffbff4d423",
+    "PowerShell":  "5.1.20348.5773",
+    "RunnerOs":  "Windows Server CI; not Windows 10/11 acceptance"
+}
