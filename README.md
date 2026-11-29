@@ -10,7 +10,7 @@ PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLite�
 
 [通常版CI 45184776656](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/45184776656)は成功しました。通常8群、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内のテスト専用プロバイダー向け1項目はSKIPとして記録しています。[差分と検証結果](docs/verification/normal-development-20261123.json)を参照してください。
 
-最新方針では**VMも専用Windowsユーザーも前提にしません**。[同じユーザーでのLPAC合成検証](docs/development/SAME-USER-CONFINEMENT-ja.md)では固定ps2exeの読み込みと22項目のアクセス拒否を確認しましたが、保存先の祖先検査が失敗し、COM・外部Excelの隔離も未検証です。[最新CI](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46227000855)の全体結果はfailure。通常版への保存先切替だけの組み込みは行わず、Windows 10/11の実機開始は**NOT_READY**を維持します。OSの保護設定や実行ポリシーを変更して起動させません。
+現在は[通常版のバックアップ・コピー移行・復元と最小実機条件](docs/development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。**LPACの追加調査は停止**し、VM・専用Windowsユーザー・LPAC・有料証明書を必須にしません。[LPACの祖先検査失敗とCOM終了タイムアウト](docs/development/SAME-USER-CONFINEMENT-ja.md)は不合格のまま保存します。合成コピーのAPI検証は既存テストで進められますが、通常版のWindows 10/11 GUI開始条件は未確認で**NOT_READY**です。OS保護・公開停止は維持します。
 
 [独立モードの修正記録](docs/11-isolation-safety-fix.md)、[受入専用の実装](docs/12-desktop-acceptance-build.md)、[受入残課題](docs/desktop-acceptance/REMAINING-WORK-ja.md)、[ローカル専用版の実装](docs/local-validation/IMPLEMENTATION-ja.md)は過去の設計・検証資料です。専用版を完成させることを、通常版のローカル検証の前提にしません。過去のZIPや起動引数で代用しないでください。
 

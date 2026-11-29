@@ -252,17 +252,17 @@
     "soleProduct": "normal_TaskPilot",
     "dedicatedFlavorDevelopment": "frozen",
     "guide": "../development/NORMAL-DEVELOPMENT-ja.md",
-    "environmentGuide": "../development/SAME-USER-CONFINEMENT-ja.md",
+    "environmentGuide": "../development/NORMAL-DATA-VERIFICATION-ja.md",
     "readiness": "NOT_READY",
     "vmRequired": false,
     "sameUserCompleteIsolationVerified": false,
     "developerDataRootSwitchImplemented": false,
     "dedicatedStandardUserAlternative": "not_used_per_developer_request",
-    "sameUserOsConfinement": "synthetic_lpac_feasibility_probe_only_no_application_launch",
+    "sameUserOsConfinement": "frozen_per_user_request_no_additional_research_or_implementation",
     "noVmFeasibilityRecord": "../verification/no-vm-feasibility-20261123.json",
     "normalHostOnWindows10And11Verified": false,
-    "normalVerificationRecord": "../verification/normal-development-20261123.json",
-    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/45198457293",
+    "normalVerificationRecord": "../verification/normal-data-review-20261129.json",
+    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46230128225",
     "normalBuilds": 1,
     "dedicatedFlavorBuilds": 0,
     "publicApplicationArtifactsAllowed": false,
@@ -270,6 +270,26 @@
     "sameUserConfinementRecord": "../verification/same-user-confinement-20261129.json",
     "sameUserServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46227000855",
     "sameUserServerCiConclusion": "failure",
-    "normalServerSource": "42d375eeb2f272a0064069b7a3431554bc1e52d0"
+    "normalServerSource": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+    "lpacRequired": false,
+    "dedicatedWindowsUserRequired": false,
+    "currentPriority": [
+      "normal_product_backup_conversion_restore",
+      "verified_preservation_copy_and_separate_working_copy",
+      "minimum_target_windows_conditions",
+      "existing_tests_selected_by_change_scope"
+    ],
+    "sameUserCompleteIsolationIsNormalGuiPrerequisite": false,
+    "normalDataVerificationRecord": "../verification/normal-data-review-20261129.json",
+    "normalGuiReadiness": "NOT_READY",
+    "normalGuiReadinessReason": "Target PC state, origin/policy/dependency acceptance and retained launch/publication conditions have not been confirmed. LPAC completion is not required.",
+    "preservedLpacFailures": {
+      "ancestorCheck": "FAIL: 0x80070005",
+      "comAndExit": "FAIL: 0x800401f0 and 45-second timeout",
+      "sourceCommit": "5abb7f778a57bd70bc0aea65e9d598ffbff4d423",
+      "rerunOrReclassified": false
+    },
+    "normalServerCiConclusion": "success",
+    "normalRestoreFixSource": "37cdb4026b28eab729716b4c844e944f3c521d6c"
   }
 }

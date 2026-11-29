@@ -9,7 +9,7 @@
 
 - `TaskPilot.Storage.psm1` は application_id `1414547788`、user_version `40001` を接続前のファイルヘッダーと接続後のPRAGMAで検査する。通常のOpenでは別アプリ・旧版・将来版を拒否し、自動更新しない。
 - 接続はPooling無効、foreign_keys/recursive_triggers有効、synchronous FULL。新規作成と旧データ取り込みは一時DBを検証後、同一ボリューム内のMoveで新規パスへ公開する。
-- CSV/JSON移行は元ファイルを変更せず、完全バックアップと原文BLOBを保持する。SQLite版UIへの切替は未実装。
+- CSV/JSON移行は元ファイルを変更せず、完全バックアップと原文BLOBを保持する。現在は通常GUIの初回移行とactive-store.jsonによるDB選択も実装済み。原本を使わない現在の確認手順は[通常版のデータ保護・コピー検証](development/NORMAL-DATA-VERIFICATION-ja.md)を参照する。
 - 月次確定値と修正イベント、旧月次監査、取り込み原文には更新・削除・置換を防ぐトリガーがある。月次修正は新revisionの追加によって行う。バックアップ・復元・更新でもこの履歴を保持する。
 - `Get-TPResolvedPath` は `%LOCALAPPDATA%\TaskPilot` 以下のDBを拒否する。これは旧アプリの保存先保護として有効なので、製品版の配置のためだけに解除しない。
 - 現在のスキーマ更新履歴はversion・時刻・descriptionのみで、移行SQLのチェックサム列はない。

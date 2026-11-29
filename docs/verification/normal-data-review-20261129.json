@@ -1,0 +1,240 @@
+{
+  "capturedDateUtc": "2026-11-29",
+  "repository": "daiki0902-chiba/TaskPilot",
+  "draftPullRequest": 1,
+  "branch": "development/sqlite-commercial-20261116",
+  "sourceCommit": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+  "productFixCommit": "37cdb4026b28eab729716b4c844e944f3c521d6c",
+  "testSharingFixCommit": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+  "mainUnchanged": "a761e76fbe4c4335a1847dbfc4417516d205316f",
+  "readiness": "NOT_READY",
+  "normalGuiLaunchAuthorized": false,
+  "currentPriority": "normal_product_data_protection_and_minimum_windows_verification",
+  "requirements": {
+    "vmRequired": false,
+    "dedicatedWindowsUserRequired": false,
+    "lpacRequired": false,
+    "paidCertificateRequired": false,
+    "fullPcIsolationClaimed": false,
+    "newVerificationInfrastructureRequired": false
+  },
+  "lpac": {
+    "development": "frozen_per_user_request",
+    "newExperimentsRun": false,
+    "previousCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46227000855",
+    "previousConclusion": "failure",
+    "ancestorCheck": "FAIL: 0x80070005",
+    "comAndExit": "FAIL: 0x800401f0 and 45-second timeout",
+    "evidence": "same-user-confinement-20261129.json",
+    "reclassifiedAsPass": false,
+    "completionRequiredForNormalVerification": false
+  },
+  "dataReview": {
+    "legacyBackup": "Entire explicit SourceRoot tree to a new disjoint directory; byte hashes and tree membership including empty directories checked",
+    "legacyConversion": "Known TaskPilot CSV/JSON to new SQLite; original raw evidence and unresolved records retained; semantic/count/ID/relationship/integrity checks",
+    "sqliteBackup": "VACUUM main INTO new stage; committed WAL included; stage flushed and validated; no raw open-DB copy",
+    "sqliteRestore": "Standalone verified snapshot to a new DB; original DB and backup preserved; AppSwitched=false in module API",
+    "copyWorkflow": "Preservation copy and distinct verified working copy; every inspection/import uses explicit working-copy SourceRoot and its own parent lock",
+    "initialCopyOfLiveDataExecuted": false,
+    "liveDataReadOrCompared": false,
+    "newCopyEngineImplemented": false,
+    "unsupported": [
+      "general SQLite to legacy CSV/JSON conversion",
+      "automatic legacy-folder restoration",
+      "arbitrary schema upgrades",
+      "arbitrary normal GUI database-path selection"
+    ],
+    "currentProfileGui": "Existing TaskPilot data was reported earlier. Direct normal GUI remains unsuitable; headless synthetic/copy API verification is available without opening that app."
+  },
+  "restoreFix": {
+    "cause": "Modal completion dialog pumps the notification timer after active-store points to the restored DB while old Store remained active",
+    "behavior": "Pause notification/timer/main form before backup; retire old Store before log/dialog; retain cooperative process locks until normal cleanup; resume previous UI/timer only when prepublication failure is verified; uncertain/published pointer forces shutdown attempts",
+    "changedFiles": [
+      "Adapters/TaskPilot.GuiStartup.ps1",
+      "tests/Test-GuiStartup.ps1"
+    ],
+    "schemaProviderAndMigrationChanged": false,
+    "originalDatabaseAndSelectedBackupPreserved": true
+  },
+  "supplementaryLinux": {
+    "migrationAndProtection": {
+      "sourceCommit": "7548428c10c7c4f91e96c6553d96938fe835a179",
+      "platform": "Unix 6.18.57.0",
+      "powerShell": "7.4.6",
+      "testAdapterOnly": true,
+      "selectedGroups": [
+        "Migration",
+        "Protection"
+      ],
+      "passedGroups": 2,
+      "failedGroups": 0,
+      "skips": [],
+      "migrationSubSuites": 6,
+      "protectionCases": 6,
+      "protectionAssertions": 56,
+      "windows10And11Verified": false
+    },
+    "startupRestore": {
+      "sourceCommit": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+      "platform": "Linux / PowerShell Core / explicit Mono.Data.Sqlite test adapter",
+      "casesPassed": 15,
+      "assertions": 253,
+      "failed": 0,
+      "skipped": 0,
+      "logSha256": "5825f7827fdeca4288c6a6fadc308afab162cb1eae1b8c6cfe871c5a2fd2beaa",
+      "output": [
+        "PASS: A missing pointer never creates or guesses an empty database",
+        "PASS: Atomic pointer replacement retains both databases and the prior pointer",
+        "PASS: Malformed UTF8, duplicate JSON fields and unsupported pointer formats fail closed",
+        "PASS: Pointer file names reject traversal and missing DBs without fallback",
+        "PASS: Unsupported DB schema cannot replace a valid pointer or fall back to another DB",
+        "PASS: Store root, active pointer and DB links are rejected before reading or switching",
+        "PASS: Existing active stores require schema tables, history guards and the migration ledger",
+        "PASS: Retained diagnostics and migration backups do not block initialization retry",
+        "PASS: Cleanup is safe before initialization and releases partial stores and locks",
+        "PASS: Confirmed restore pauses before backup and retires the old Store before modal completion",
+        "PASS: Backup, restore and prepublication pointer failures resume only the prior UI and timer state",
+        "PASS: Postpublication pointer, log, dialog, Store close and form close failures still shut down safely",
+        "PASS: An uncertain pointer result shuts down without resuming writes to the old Store",
+        "PASS: A cancelled form close after publication disposes the paused main window",
+        "PASS: An open notification prevents restore before any backup or UI changes",
+        "Result: 15 GUI startup cases passed, 0 failed; 253 assertions; 0 privilege skips; no WinForms invoked."
+      ],
+      "realWinFormsInvoked": false
+    }
+  },
+  "serverAttempts": [
+    {
+      "runId": 46229816926,
+      "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46229816926",
+      "sourceCommit": "37cdb4026b28eab729716b4c844e944f3c521d6c",
+      "conclusion": "failure",
+      "normalGroupsPassed": 7,
+      "normalGroupsFailed": 1,
+      "startupCasesPassed": 10,
+      "startupCasesFailed": 5,
+      "startupAssertions": 92,
+      "normalProviderSpecificItemsSkipped": 1,
+      "artifactId": 15297493424,
+      "artifactArchiveSha256": "sha256:73ba9573413e0b1afe10640ee510d4e7350bbf019ef961daa633e6c239ec73f1",
+      "cause": "New tests called Get-FileHash on their own open SQLite fixture; Windows rejected incompatible read sharing before restore assertions",
+      "correction": "Capture baseline while all fixture connections are closed; assert prepublication UI/Store recovery then close normally before byte comparison. No assertions removed or sharing permissions relaxed.",
+      "normalProductBuildExecuted": false,
+      "sharedRuntimeCasesExecuted": false
+    },
+    {
+      "runId": 46230128225,
+      "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46230128225",
+      "sourceCommit": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+      "conclusion": "success",
+      "platform": "Windows Server 2022 / native Windows PowerShell Desktop 5.1 x64",
+      "artifactId": 15297687283,
+      "artifactArchiveSha256": "sha256:6fff2977456de820e45ef6878a761c7ec4609de1db5793bc093fc200c7fb0c5c",
+      "reportsOnly": true,
+      "normalGroupsPassed": 8,
+      "normalGroupsFailed": 0,
+      "normalInternalSkippedDetails": [
+        "Test-TaskPilotStep4C.ps1: SKIP: synthetic in-transaction tampering hooks are restricted to an explicitly selected test provider."
+      ],
+      "startupCasesPassed": 15,
+      "startupAssertions": 254,
+      "startupFailed": 0,
+      "startupPrivilegeSkips": 0,
+      "startupOutput": [
+        "PASS: A missing pointer never creates or guesses an empty database",
+        "PASS: Atomic pointer replacement retains both databases and the prior pointer",
+        "PASS: Malformed UTF8, duplicate JSON fields and unsupported pointer formats fail closed",
+        "PASS: Pointer file names reject traversal and missing DBs without fallback",
+        "PASS: Unsupported DB schema cannot replace a valid pointer or fall back to another DB",
+        "PASS: Store root, active pointer and DB links are rejected before reading or switching",
+        "PASS: Existing active stores require schema tables, history guards and the migration ledger",
+        "PASS: Retained diagnostics and migration backups do not block initialization retry",
+        "PASS: Cleanup is safe before initialization and releases partial stores and locks",
+        "PASS: Confirmed restore pauses before backup and retires the old Store before modal completion",
+        "PASS: Backup, restore and prepublication pointer failures resume only the prior UI and timer state",
+        "PASS: Postpublication pointer, log, dialog, Store close and form close failures still shut down safely",
+        "PASS: An uncertain pointer result shuts down without resuming writes to the old Store",
+        "PASS: A cancelled form close after publication disposes the paused main window",
+        "PASS: An open notification prevents restore before any backup or UI changes",
+        "Result: 15 GUI startup cases passed, 0 failed; 254 assertions; 0 privilege skips; no WinForms invoked."
+      ],
+      "protectionCasesPassed": 6,
+      "protectionAssertions": 56,
+      "releaseGateChecksPassed": 12,
+      "handleChecksPassed": 8,
+      "additionalStorageRecoveryCasesPassed": 8,
+      "commonBoundaryCasesPassed": 27,
+      "commonBoundaryCasesFailed": 0,
+      "commonBoundarySkippedDetails": [],
+      "fileBoundaryPassed": true,
+      "fileBoundaryUnverified": [],
+      "nativeAggregate": {
+        "Status": "NORMAL_PRODUCT_TESTS_PASSED_DISTRIBUTION_BLOCKED",
+        "SourceCommit": "d3b45861a60fdd392f8901682a66e47d9c74eea4",
+        "ProductEntry": "TaskPilot.exe",
+        "ProductBuilds": 1,
+        "SpecialFlavorBuilds": 0,
+        "NativeNormalGroupsPassed": 8,
+        "PublicReleaseGateChecks": 12,
+        "NormalSkippedDetails": [
+          "Test-TaskPilotStep4C.ps1: SKIP: synthetic in-transaction tampering hooks are restricted to an explicitly selected test provider."
+        ],
+        "MemoryCasesPassed": 8,
+        "SharedBoundaryCasesPassed": 27,
+        "NormalFixtureUnchanged": true,
+        "ActualExcelFilesGenerated": true,
+        "RuntimeAssemblySha256": "a570318f05d76d1aa7cd278096f8a26a9cdb33c9213fc823c222154a59d1ed86",
+        "SharedBoundaryReport": "Isolated_cc61206db1f44827ad9406ef3b4df506.json",
+        "Windows10And11AcceptanceVerified": false,
+        "ApplicationLaunched": false,
+        "ProductionProfileAccessed": false,
+        "ExecutableGenerated": true,
+        "ExecutablePublished": false,
+        "DistributionZipPublished": false,
+        "GeneralDistributionBlocked": true,
+        "IndependentModeBlocked": true,
+        "FormalAcceptanceBlocked": true,
+        "FrozenFlavorSources": [
+          "acceptance/",
+          "local-validation/"
+        ],
+        "Reason": "Normal product and common-code regressions passed on Windows Server. No GUI launch or application artifact publication is authorized."
+      },
+      "fileBoundaryDetails": {
+        "observations": 80,
+        "guardMutationChecks": 40,
+        "normalFixtureUnchanged": true,
+        "completeNativeCoverage": true,
+        "errors": [],
+        "unverified": []
+      }
+    }
+  ],
+  "unverified": [
+    "Windows 10/11 GUI and notification behavior",
+    "Real WinForms timer/modal/FormClosing lifecycle after restore",
+    "External Excel application behavior",
+    "Target PC storage state and origin/policy acceptance",
+    "Live-data backup/conversion/restore",
+    "Actual power-loss or full-disk recovery on client OS"
+  ],
+  "safety": {
+    "mainChanged": false,
+    "liveUserDataAccessed": false,
+    "liveUserDataModified": false,
+    "normalDatabaseTargetsDeleted": false,
+    "osSecurityOrExecutionPolicyChanged": false,
+    "existingSecurityChecksDisabled": false,
+    "publicExeOrDistributionZipPublished": false,
+    "generalIndependentAndAcceptancePublicationStopsRetained": true,
+    "lpacCodeAndRawEvidenceUnchanged": true
+  },
+  "guide": "../development/NORMAL-DATA-VERIFICATION-ja.md",
+  "supplementaryChecks": {
+    "documentPowerShellExamples": "Two examples parsed only; not executed",
+    "localDocumentLinks": "PASS",
+    "gitDiffCheck": "PASS",
+    "frozenLpacSourceAndEvidenceUnchanged": "PASS",
+    "independentCodeAndDocumentReview": "No blocking issue identified; actual WinForms lifecycle remains unverified"
+  }
+}

@@ -2,6 +2,8 @@
 
 2026-11-29更新。通常版だけを製品として開発する。追加の専用製品EXE・専用保存モードは作らない。一般公開停止と既存モードの起動拒否は維持する。
 
+現在はLPAC調査を停止し、[通常版のデータ保護と最小実機条件](NORMAL-DATA-VERIFICATION-ja.md)を優先する。以下のLPACホスト結果は履歴であり、LPAC完成や私有プロファイルランチャーの実装を通常版確認の前提にしない。取得元・外部スクリプト・DLLが対象PCの既存保護設定で許可されることは引き続き必要である。
+
 同じ固定ps2exe・ビルド設定による合成ホストをWindows Server CIで実測した。LPACに`registryRead`・`lpacInstrumentation`・`lpacCom`を明示したケースでは外部PS1/PSM1読み込みが成功した。ただし保存先の祖先検査はアクセス拒否となり、通常TaskPilot本体・Windows 10/11 GUI・実Excel・セキュリティプロバイダーとの正常連携は未検証。2機能許可のケースはCOM初期化失敗と終了タイムアウトで不合格である。[結果と停止理由](SAME-USER-CONFINEMENT-ja.md)を参照し、ホスト読み込み成功を実機起動許可に転用しない。
 
 ## 通常EXEと正式受入EXEの違い
@@ -42,8 +44,8 @@ Windows 10/11の既定設定、WDAC/AppLocker/SmartScreen/Defender、取得元�
 ## 起動前に残る条件
 
 1. 対象ソースと一致した通常版ビルド、必要な回帰試験結果、固定依存ファイルの整合性を確認する。一般公開や別製品モードの許可を付けない。
-2. 合成LPACプローブの実行基盤・アクセス拒否を確認し、通常版へ安全に接続できるか判断する。既存データを削除・名前変更して通過させない。
+2. 通常版を開くユーザーの既知保存先に実データ/不明な状態がないことを、内容を開かず確認する。既存状態がある場合はコピーだけのAPI検証に留め、削除・名前変更して通過させない。詳細は現在の最小実機条件を参照する。
 3. 対象PCの既存ポリシーを変更せず確認し、通常EXEと同じ固定コンパイラーによる無害なホスト試験で外部スクリプト・モジュールの動作を確認する。取得元による拒否やOSの警告があれば停止する。
-4. 条件を満たしてから、誤った通常起動も拒否できる検証済みの入口で共通の通常版GUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。
+4. 通常版資材・対象PC・実施方法と既存の停止措置の条件を満たしてから、通常GUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。新しい認可基盤や完全隔離を前提にしない。
 
 参考: [Windows PowerShell 5.1の実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)、[標準認証マネージャーのAPI](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.runspaces.initialsessionstate.authorizationmanager?view=powershellsdk-1.1.0)。
