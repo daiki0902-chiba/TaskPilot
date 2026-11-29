@@ -249,7 +249,7 @@
     "sellerCategory": "individual",
     "futureLimitedDelivery": "new_private_github_repository",
     "paidSigningCertificatePurchase": "not_now",
-    "soleProduct": "normal_TaskPilot",
+    "soleProduct": "TaskPilot",
     "dedicatedFlavorDevelopment": "frozen",
     "guide": "../development/NORMAL-DEVELOPMENT-ja.md",
     "environmentGuide": "../development/NORMAL-DATA-VERIFICATION-ja.md",
@@ -274,15 +274,15 @@
     "lpacRequired": false,
     "dedicatedWindowsUserRequired": false,
     "currentPriority": [
-      "normal_product_backup_conversion_restore",
-      "verified_preservation_copy_and_separate_working_copy",
-      "minimum_target_windows_conditions",
-      "existing_tests_selected_by_change_scope"
+      "shared_normal_product_code",
+      "complete_original_backup_and_integrity_before_changes",
+      "existing_csv_json_to_sqlite_migration",
+      "ordinary_windows_exe_build_and_client_readiness"
     ],
     "sameUserCompleteIsolationIsNormalGuiPrerequisite": false,
     "normalDataVerificationRecord": "../verification/normal-data-review-20261129.json",
     "normalGuiReadiness": "NOT_READY",
-    "normalGuiReadinessReason": "Target PC state, origin/policy/dependency acceptance and retained launch/publication conditions have not been confirmed. LPAC completion is not required.",
+    "normalGuiReadinessReason": "Target Windows package/origin acceptance, complete TaskPilot-folder archival, working-copy integrity/restore evidence and client GUI behavior remain unverified. Existing data presence is not itself a failure.",
     "preservedLpacFailures": {
       "ancestorCheck": "FAIL: 0x80070005",
       "comAndExit": "FAIL: 0x800401f0 and 45-second timeout",
@@ -290,6 +290,15 @@
       "rerunOrReclassified": false
     },
     "normalServerCiConclusion": "success",
-    "normalRestoreFixSource": "37cdb4026b28eab729716b4c844e944f3c521d6c"
+    "normalRestoreFixSource": "37cdb4026b28eab729716b4c844e944f3c521d6c",
+    "productVariants": 1,
+    "separateDeveloperProduct": false,
+    "existingDataVerificationGoal": "same_normal_exe_on_owner_windows_pc_after_backup_integrity_and_readiness_checks",
+    "existingDataAccessAuthorizedNow": false,
+    "existingDataAccessPolicy": "only_after_all_safety_conditions_are_confirmed",
+    "emptyWindowsProfileRequired": false,
+    "arbitraryDataRootFeatureRequired": false,
+    "newGuiOrDedicatedExeRequired": false,
+    "normalCodeAwaitingNativeVerification": "ba9096c975225b9b071a9d17192ed4fc8166b0d0"
   }
 }

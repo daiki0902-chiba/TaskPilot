@@ -1,6 +1,6 @@
-# TaskPilot SQLite統合・開発候補版
+# TaskPilot SQLite統合
 
-PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLiteへ接続した開発用ソースです。Pythonは使いません。Windows Server 2022上でnative SQLiteの自動試験と未署名EXE生成が成功しました。Windows 10/11での実機受入・購入者向け配布は未完了のため、現時点で販売可能と判定した製品ではありません。
+PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLiteへ接続した開発中の共通ソースです。TaskPilotは1種類だけとし、同じ通常EXEを改修・自動試験・ビルドします。開発専用アプリや別GUIは作りません。Pythonは使いません。Windows Server上の自動試験とEXE生成を、Windows 10/11での実機操作・販売可否とは区別します。
 
 依頼全体の達成状況は[要件の達成状況](docs/08-requirements-status.md)を参照してください。成果物の作成と、Windows 10/11での受入・販売判定を区別して記録します。
 
@@ -10,7 +10,7 @@ PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLite�
 
 [通常版CI 45184776656](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/45184776656)は成功しました。通常8群、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内のテスト専用プロバイダー向け1項目はSKIPとして記録しています。[差分と検証結果](docs/verification/normal-development-20261123.json)を参照してください。
 
-現在は[通常版のバックアップ・コピー移行・復元と最小実機条件](docs/development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。**LPACの追加調査は停止**し、VM・専用Windowsユーザー・LPAC・有料証明書を必須にしません。[LPACの祖先検査失敗とCOM終了タイムアウト](docs/development/SAME-USER-CONFINEMENT-ja.md)は不合格のまま保存します。合成コピーのAPI検証は既存テストで進められますが、通常版のWindows 10/11 GUI開始条件は未確認で**NOT_READY**です。OS保護・公開停止は維持します。
+現在は[同じTaskPilotで既存データを引き継ぐための安全条件](docs/development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。完全バックアップと照合後に同じ通常EXEで確認する方針で、保存先の不存在や新しい保存先指定機能を前提にしません。**現在はNOT_READY**なので、実データへの接続・変換・GUI起動は許可せず、合成データだけで改修を検証します。LPAC追加調査は停止し、過去の祖先検査失敗・COM終了タイムアウトは不合格として保持します。OS保護・一般公開停止も維持します。
 
 [独立モードの修正記録](docs/11-isolation-safety-fix.md)、[受入専用の実装](docs/12-desktop-acceptance-build.md)、[受入残課題](docs/desktop-acceptance/REMAINING-WORK-ja.md)、[ローカル専用版の実装](docs/local-validation/IMPLEMENTATION-ja.md)は過去の設計・検証資料です。専用版を完成させることを、通常版のローカル検証の前提にしません。過去のZIPや起動引数で代用しないでください。
 

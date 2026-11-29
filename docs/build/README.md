@@ -1,6 +1,6 @@
 # TaskPilot 開発者向けビルド手順
 
-2026-11-29更新：現在は[通常版のデータ保護・コピー検証・最小実機条件](../development/NORMAL-DATA-VERIFICATION-ja.md)を優先し、LPACの追加調査は停止します。このページはビルダーの仕様書であり、実機起動や配布の許可ではありません。内部ビルドのみとし、EXE・配布ZIPの一般公開は停止中です。有料証明書・VM・専用Windowsユーザー・LPACは必須にしません。対象Windowsと通常版資材の安全条件が未確認のためNOT_READYです。
+2026-11-29更新：[1種類のTaskPilotで既存データを引き継ぐための安全条件](../development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。このビルダーは同じ通常TaskPilot.exeを生成し、開発専用版や別GUIを作りません。LPAC調査は停止中です。このページは実機起動・実データ接続・配布の許可ではなく、現在はNOT_READY。内部ビルドと自動試験だけを進め、EXE・配布ZIPの一般公開停止を維持します。有料証明書・VM・専用ユーザーは必須にしません。
 
 この手順は新しい SQLite GUI `TaskPilot.ps1` から Windows x64 の顧客配布物を作るためのものです。旧 `Build_TaskPilot_STEP3_6F_4.ps1/.bat` と過去の配布物は保存し、この新しい手順には使用しません。購入者の起動処理は依存取得・インストールを行いません。
 

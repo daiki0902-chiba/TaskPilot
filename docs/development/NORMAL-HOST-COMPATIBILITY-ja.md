@@ -44,8 +44,8 @@ Windows 10/11の既定設定、WDAC/AppLocker/SmartScreen/Defender、取得元�
 ## 起動前に残る条件
 
 1. 対象ソースと一致した通常版ビルド、必要な回帰試験結果、固定依存ファイルの整合性を確認する。一般公開や別製品モードの許可を付けない。
-2. 通常版を開くユーザーの既知保存先に実データ/不明な状態がないことを、内容を開かず確認する。既存状態がある場合はコピーだけのAPI検証に留め、削除・名前変更して通過させない。詳細は現在の最小実機条件を参照する。
-3. 対象PCの既存ポリシーを変更せず確認し、通常EXEと同じ固定コンパイラーによる無害なホスト試験で外部スクリプト・モジュールの動作を確認する。取得元による拒否やOSの警告があれば停止する。
+2. 所有者が使用するTaskPilotの既存保存先・形式を特定し、完全バックアップとコピーでの整合性・移行/復元確認を行える条件を揃える。既存データの不存在は要求しない。現段階はNOT_READYで実データに接続せず、詳細は現在の最小実機条件を参照する。
+3. 対象PCの既存ポリシー・取得元・DLL/外部スクリプトのロード可否を確認する。別のGUIや専用EXEを新たに作らず、同じ通常版のビルド資材と既存試験を使用する。拒否やOSの警告があれば停止する。
 4. 通常版資材・対象PC・実施方法と既存の停止措置の条件を満たしてから、通常GUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。新しい認可基盤や完全隔離を前提にしない。
 
 参考: [Windows PowerShell 5.1の実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)、[標準認証マネージャーのAPI](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.runspaces.initialsessionstate.authorizationmanager?view=powershellsdk-1.1.0)。
