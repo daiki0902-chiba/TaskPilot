@@ -10,7 +10,7 @@ PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLite�
 
 [通常版CI 46255531384](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46255531384)は成功しました。通常8群、起動/復元23件、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内部の1項目はSKIPとして記録しています。同じ通常EXEを1回ビルドし、専用版は作成していません。[今回の変更と検証結果](docs/verification/single-product-startup-20261129.json)を参照してください。
 
-現在は[同じTaskPilotで既存データを引き継ぐための安全条件](docs/development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。完全バックアップと照合後に同じ通常EXEで確認する方針で、保存先の不存在や新しい保存先指定機能を前提にしません。**現在はNOT_READY**なので、実データへの接続・変換・GUI起動は許可せず、合成データだけで改修を検証します。LPAC追加調査は停止し、過去の祖先検査失敗・COM終了タイムアウトは不合格として保持します。OS保護・一般公開停止も維持します。
+**2026-12-01：所有者は現在のTaskPilotデータをテストデータとして参照・編集・削除・追加・接続・構造変更・移行・必要な初期化に使用することを許可しました。** [Windows 11で同じ通常EXEをビルド・起動する手順](docs/development/NORMAL-DATA-VERIFICATION-ja.md)で実機確認へ進めます。大きな変更や初期化の前にはバックアップし、対象をTaskPilotに限定します。一般販売はNOT_READYですが、実機確認を止める追加承認ゲートにはしません。Windows 11の結果は実測まで未検証です。LPAC追加調査と一般公開停止は維持します。
 
 [独立モードの修正記録](docs/11-isolation-safety-fix.md)、[受入専用の実装](docs/12-desktop-acceptance-build.md)、[受入残課題](docs/desktop-acceptance/REMAINING-WORK-ja.md)、[ローカル専用版の実装](docs/local-validation/IMPLEMENTATION-ja.md)は過去の設計・検証資料です。専用版を完成させることを、通常版のローカル検証の前提にしません。過去のZIPや起動引数で代用しないでください。
 

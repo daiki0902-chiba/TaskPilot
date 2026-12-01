@@ -1,6 +1,6 @@
 # 通常版のローカル実機検証と起動ホスト
 
-2026-11-29更新。通常版だけを製品として開発する。追加の専用製品EXE・専用保存モードは作らない。一般公開停止と既存モードの起動拒否は維持する。
+2026-12-01更新。所有者の既存TaskPilotデータはテスト利用が許可された。同じ通常EXEをWindows 11で確認する。専用EXE・専用保存モードは作らず、一般公開停止と旧モードの起動拒否は維持する。[ローカルビルドと実機手順](NORMAL-DATA-VERIFICATION-ja.md)を使用する。
 
 現在はLPAC調査を停止し、[通常版のデータ保護と最小実機条件](NORMAL-DATA-VERIFICATION-ja.md)を優先する。以下のLPACホスト結果は履歴であり、LPAC完成や私有プロファイルランチャーの実装を通常版確認の前提にしない。取得元・外部スクリプト・DLLが対象PCの既存保護設定で許可されることは引き続き必要である。
 
@@ -44,8 +44,8 @@ Windows 10/11の既定設定、WDAC/AppLocker/SmartScreen/Defender、取得元�
 ## 起動前に残る条件
 
 1. 対象ソースと一致した通常版ビルド、必要な回帰試験結果、固定依存ファイルの整合性を確認する。一般公開や別製品モードの許可を付けない。
-2. 所有者が使用するTaskPilotの既存保存先・形式を特定し、完全バックアップとコピーでの整合性・移行/復元確認を行える条件を揃える。既存データの不存在は要求しない。現段階はNOT_READYで実データに接続せず、詳細は現在の最小実機条件を参照する。
+2. 所有者が許可したTaskPilotテストデータだけを使う。大きな変更・初期化の前にはバックアップする。既存データの不存在や、毎回の全コピー照合による追加承認は要求しない。製品の移行・DB整合性・バックアップの検査は維持する。
 3. 対象PCの既存ポリシー・取得元・DLL/外部スクリプトのロード可否を確認する。別のGUIや専用EXEを新たに作らず、同じ通常版のビルド資材と既存試験を使用する。拒否やOSの警告があれば停止する。
-4. 通常版資材・対象PC・実施方法と既存の停止措置の条件を満たしてから、通常GUI・通知・Excel・保存・復元を確認する。現時点でこの実機検証は未実施であり、起動許可を出していない。新しい認可基盤や完全隔離を前提にしない。
+4. 既存のOS保護が許可する通常のローカルビルドからGUI・通知・Excel・保存・復元を確認する。所有者の実機確認は許可済みだが、Windows 11で動作したという結果は未取得である。新しい認可基盤や完全隔離を前提にせず、一般販売の合否とも分ける。
 
 参考: [Windows PowerShell 5.1の実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)、[標準認証マネージャーのAPI](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.runspaces.initialsessionstate.authorizationmanager?view=powershellsdk-1.1.0)。

@@ -1,6 +1,6 @@
 # TaskPilot 開発者向けビルド手順
 
-2026-11-29更新：[1種類のTaskPilotで既存データを引き継ぐための安全条件](../development/NORMAL-DATA-VERIFICATION-ja.md)を優先します。このビルダーは同じ通常TaskPilot.exeを生成し、開発専用版や別GUIを作りません。LPAC調査は停止中です。このページは実機起動・実データ接続・配布の許可ではなく、現在はNOT_READY。内部ビルドと自動試験だけを進め、EXE・配布ZIPの一般公開停止を維持します。有料証明書・VM・専用ユーザーは必須にしません。
+2026-12-01更新：[Windows 11で同じTaskPilotをローカルビルド・実機確認する手順](../development/NORMAL-DATA-VERIFICATION-ja.md)を用意しました。現在のTaskPilotデータは所有者がテスト利用を許可しています。既存ビルダーで同じ通常TaskPilot.exeを生成し、開発専用版や別GUIは作りません。LPAC調査とEXE・配布ZIPの一般公開は停止中です。有料証明書・VM・専用ユーザーは必須にしません。Windows 11 GUIの結果は未検証で、一般販売はNOT_READYです。
 
 この手順は新しい SQLite GUI `TaskPilot.ps1` から Windows x64 の顧客配布物を作るためのものです。旧 `Build_TaskPilot_STEP3_6F_4.ps1/.bat` と過去の配布物は保存し、この新しい手順には使用しません。購入者の起動処理は依存取得・インストールを行いません。
 
@@ -12,6 +12,7 @@ Linuxで依存の実物・SHA-256・ライセンス・配布予定一覧・構�
 - 製品ソース一式と、製品の `Modules` とは別の新規依存フォルダーを用意します。管理者権限、`Install-Module`、システム PATH や実行ポリシーの変更は不要です。
 - 固定する版と取得 URL、SHA-256 は `build/dependencies.lock.json` にあります。ps2exe 1.0.17、ImportExcel 7.8.10、EPPlus 4.5.3.2 を使用します。SQLite 1.0.119.0 はリポジトリー内の検証済み provider をそのまま使用します。
 - 日本語を含む PowerShell ソースは Windows PowerShell 5.1 が読める UTF-8 BOM 付きにします。builder が検査します。
+- 入力ファイルとキャッシュ/取得アーカイブのWindows取得元情報を、コピー・展開・コンパイラー読み込み前に確認します。ZoneId 3/4、不正・読み取り不能な情報では停止し、元のバイトや情報は変更しません。Linuxの`-ValidateOnly`ではこのWindows確認を行えないため`InputOriginChecked=false`と記録します。未署名のローカルビルドもOSの許可に従い、保護設定を変更して起動させません。
 
 ## 依存を準備する
 
