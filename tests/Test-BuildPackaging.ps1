@@ -60,9 +60,29 @@ if($nativeOriginChecked){
     $copiedScript=Join-Path $originRoot 'copy-must-not-exist.ps1'
     Assert-BuildFailure {Copy-TPBuildNewFile $blockedScript $copiedScript $scriptHash;& $copiedScript} 'download-origin check stopped' 'A blocked script must be refused before a main-stream copy can execute it.'
     Assert-BuildTest (-not[IO.File]::Exists($copiedScript)-and-not[IO.File]::Exists($executed)) 'A rejected input was copied or executed.'
-    $lockedOrigin=[IO.File]::Open(($blockedScript+':Zone.Identifier'),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
-    try{Assert-BuildFailure {Assert-TPBuildInputOrigin $blockedScript} 'download-origin check stopped' 'Unreadable origin metadata must fail closed.'}finally{$lockedOrigin.Dispose()}
-    Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash-and(Get-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Copy/read refusal changed input bytes or its ADS.'
+    Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash-and(Get-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Copy refusal changed input bytes or its ADS.'
+    # .NET Framework File.Open rejects ADS path syntax before opening a handle.
+    # Use native OPEN_EXISTING/read-only/share-none only for this synthetic ADS.
+    if(-not('TaskPilotBuildOriginFixture' -as [type])){Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class TaskPilotBuildOriginFixture {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    public static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+}
+'@}
+    $readableOriginText="[ZoneTransfer]`r`nZoneId=1`r`n"
+    Set-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Value $readableOriginText -NoNewline -Encoding ASCII -ErrorAction Stop
+    Assert-TPBuildInputOrigin $blockedScript
+    $lockedOrigin=[TaskPilotBuildOriginFixture]::CreateFileW(($blockedScript+':Zone.Identifier'),[uint32]2147483648,0,[IntPtr]::Zero,3,0,[IntPtr]::Zero)
+    $originLockError=[Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    try{
+        Assert-BuildTest (-not$lockedOrigin.IsInvalid) ('Synthetic ADS lock failed; Win32 error '+$originLockError)
+        Assert-BuildFailure {Assert-TPBuildInputOrigin $blockedScript} 'download-origin check stopped' 'Unreadable origin metadata must fail closed.'
+    }finally{$lockedOrigin.Dispose()}
+    Assert-TPBuildInputOrigin $blockedScript
+    Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash-and(Get-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$readableOriginText) 'Unreadable-origin refusal changed input bytes or its ADS.'
     $archiveSource=Join-Path $originRoot 'archive-source';$null=[IO.Directory]::CreateDirectory($archiveSource)
     Write-TPBuildNewText (Join-Path $archiveSource 'payload.ps1') '# synthetic archive entry, never executed'
     $blockedArchive=Join-Path $originRoot 'blocked.zip'
