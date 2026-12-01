@@ -112,3 +112,9 @@ Start-Process -FilePath $tpExe -WorkingDirectory ([IO.Path]::GetDirectoryName($t
 大きな変更前の保管対象は、存在する`TaskPilot`、`TaskPilot4`、`TaskPilot4Logs`、`TaskPilot4LegacyBackups`。アプリを終了して別の新規場所へコピーし、DB・設定・ポインター・Backup・Export・回復副ファイルを含めて保管する。SQLiteスナップショットと全フォルダー保管の範囲は異なる。復元は新DBへ行い、元DBを残す現在の機能を使用する。
 
 LPACや旧FirstUseの不合格、以前のNOT_READY記録は履歴として保持する。今回の許可変更で過去の試験を合格にせず、今後の所有者テストの許可と、一般販売の合否を分けて管理する。
+
+## 今回の検証結果
+
+[Windows Server CI 46577300189](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46577300189)で通常8群、起動/復元23件（393検査）、配布214検査、公開停止12、ハンドル8、追加保存/復旧8、共通境界27件（80観測/40変更検査）が合格。通常群内部の1項目はSKIP。同じ通常EXEビルド1回、別製品0回。Windows取得元検査はネイティブ環境で実行済み。CIはGUIを起動せず、所有者の登録データにも接続していない。
+
+新規テストのWindows専用ロック作成と前ケースの異常データ使い回しによる2回の失敗も、修正とともに[証跡](../verification/owner-test-cycle-20261201.json)へ保存した。検査を削除・無効化して合格にはしていない。Linux補助は起動23件/392検査と配布181検査が合格し、Windows取得元検査は未実行として区別している。

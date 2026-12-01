@@ -261,8 +261,8 @@
     "sameUserOsConfinement": "frozen_per_user_request_no_additional_research_or_implementation",
     "noVmFeasibilityRecord": "../verification/no-vm-feasibility-20261123.json",
     "normalHostOnWindows10And11Verified": false,
-    "normalVerificationRecord": "../verification/single-product-startup-20261129.json",
-    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46255531384",
+    "normalVerificationRecord": "../verification/owner-test-cycle-20261201.json",
+    "normalServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46577300189",
     "normalBuilds": 1,
     "dedicatedFlavorBuilds": 0,
     "publicApplicationArtifactsAllowed": false,
@@ -270,7 +270,7 @@
     "sameUserConfinementRecord": "../verification/same-user-confinement-20261129.json",
     "sameUserServerCi": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46227000855",
     "sameUserServerCiConclusion": "failure",
-    "normalServerSource": "4a48146f1949436d0d19006265cede61e9ff51e0",
+    "normalServerSource": "fb7aa29c3db2d9815bc4d00594112802cdc24fbc",
     "lpacRequired": false,
     "dedicatedWindowsUserRequired": false,
     "currentPriority": [
@@ -280,7 +280,7 @@
       "preserve_product_integrity_recovery_and_distribution_protections"
     ],
     "sameUserCompleteIsolationIsNormalGuiPrerequisite": false,
-    "normalDataVerificationRecord": "../verification/single-product-startup-20261129.json",
+    "normalDataVerificationRecord": "../verification/owner-test-cycle-20261201.json",
     "normalGuiReadiness": "OWNER_TESTING_AUTHORIZED_UNVERIFIED",
     "normalGuiReadinessReason": "Owner explicitly authorizes existing TaskPilot test-data use. Local normal build and manual Windows 11 workflow are allowed subject to ordinary OS and product checks; client results have not been measured.",
     "preservedLpacFailures": {
@@ -309,6 +309,7 @@
     "mandatoryPreReadConsent": false,
     "cloudOperatingSystem": "Linux",
     "ownerWindowsPcConnectedHere": false,
-    "ownerRegisteredDataAvailableHere": false
+    "ownerRegisteredDataAvailableHere": false,
+    "buildInputOriginNativeVerified": true
   }
 }

@@ -8,7 +8,7 @@ PowerShell 5.1とWindows Formsを維持し、既存GUIの保存処理をSQLite�
 
 [最小構成への移行計画・テスト選定](docs/development/NORMAL-DEVELOPMENT-ja.md)に従い、独立・受入・ローカル専用版の追加開発を停止します。CIは通常版を1回だけビルドし、共通コードの保護検査を1回実行します。専用入口の起動拒否、一般配布の停止、DB用途の検査は維持し、EXE・配布ZIPは公開しません。
 
-[通常版CI 46255531384](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46255531384)は成功しました。通常8群、起動/復元23件、追加保存8件、共通コード27件、公開停止12項目が合格し、通常群内部の1項目はSKIPとして記録しています。同じ通常EXEを1回ビルドし、専用版は作成していません。[今回の変更と検証結果](docs/verification/single-product-startup-20261129.json)を参照してください。
+[通常版CI 46577300189](https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46577300189)は成功しました。通常8群、起動/復元23件、配布214検査（Windows取得元検査を含む）、追加保存8件、共通境界27件、公開停止12項目が合格。通常群内部の1項目はSKIPのままです。同じ通常EXEを1回ビルドし、専用版0回・一般公開なし。[今回の変更と証跡](docs/verification/owner-test-cycle-20261201.json)を参照してください。
 
 **2026-12-01：所有者は現在のTaskPilotデータをテストデータとして参照・編集・削除・追加・接続・構造変更・移行・必要な初期化に使用することを許可しました。** [Windows 11で同じ通常EXEをビルド・起動する手順](docs/development/NORMAL-DATA-VERIFICATION-ja.md)で実機確認へ進めます。大きな変更や初期化の前にはバックアップし、対象をTaskPilotに限定します。一般販売はNOT_READYですが、実機確認を止める追加承認ゲートにはしません。Windows 11の結果は実測まで未検証です。LPAC追加調査と一般公開停止は維持します。
 

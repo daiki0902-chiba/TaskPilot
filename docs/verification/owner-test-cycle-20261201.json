@@ -1,0 +1,222 @@
+{
+  "capturedDateUtc": "2026-12-01",
+  "repository": "daiki0902-chiba/TaskPilot",
+  "draftPullRequest": 1,
+  "branch": "development/sqlite-commercial-20261116",
+  "sourceCommit": "fb7aa29c3db2d9815bc4d00594112802cdc24fbc",
+  "permissionCleanupCommit": "147c86f",
+  "buildOriginCommit": "22c89c8",
+  "soleProduct": "TaskPilot.exe",
+  "productVariants": 1,
+  "ownerPermission": {
+    "existingTaskPilotDataIsTestData": true,
+    "readEditDeleteAddConnectSchemaMigrateAndNecessaryInitializationAuthorized": true,
+    "scope": "TaskPilot data only; other apps and personal files excluded",
+    "backupRequiredBeforeMajorChangeOrInitialization": true,
+    "additionalReadConsentRequired": false,
+    "vmDedicatedUserOrLpacRequired": false,
+    "mandatoryCopyRehearsalBeforeEveryGuiStart": false
+  },
+  "status": {
+    "ownerManualTesting": "AUTHORIZED",
+    "windows11Gui": "UNVERIFIED",
+    "generalSale": "NOT_READY",
+    "publicExeAndDistributionZip": "STOPPED"
+  },
+  "implemented": [
+    "Removed redundant pre-read legacy consent; retained one conversion summary/warning confirmation and verified backup/import",
+    "Added read-only Windows origin inspection before copying/extracting/importing normal build inputs and cached/downloaded dependencies",
+    "Documented local dependency preparation, existing suite execution, ordinary EXE build and direct launch; no new helper script or product mode"
+  ],
+  "preserved": [
+    "SQLite identity/schema/full integrity/FK/history protections",
+    "Transactional writes and stale-update detection",
+    "Cooperative locks",
+    "Verified migration backups and original preservation",
+    "Cold startup DB snapshots and new-name restore",
+    "OS security/signature/provider origin protections",
+    "Frozen independent/acceptance/local entries and public distribution stop"
+  ],
+  "supplementaryLinux": {
+    "startup": {
+      "passedCases": 23,
+      "failed": 0,
+      "assertions": 392,
+      "privilegeSkips": 0,
+      "winFormsInvoked": false
+    },
+    "packaging": {
+      "checks": 181,
+      "payloadFiles": 133,
+      "failed": 0,
+      "nativeInputOriginChecked": false,
+      "windowsAdsCases": "SKIPPED - require native Windows"
+    },
+    "offlineDependencyPreparation": {
+      "verified": true,
+      "inputOriginChecked": false,
+      "systemModulesInstalled": false
+    }
+  },
+  "nativeCi": {
+    "runId": 46577300189,
+    "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46577300189",
+    "sourceCommit": "fb7aa29c3db2d9815bc4d00594112802cdc24fbc",
+    "conclusion": "success",
+    "platform": "Windows Server 2022 / native Windows PowerShell Desktop 5.1 x64 / bundled SQLite provider",
+    "artifactId": 15452129722,
+    "artifactArchiveSha256": "sha256:9fc86de0a32dc02c06fe0741acb62ceeecc3ae7f914ab4612ef2fd264e15e6ad",
+    "normalGroupsPassed": 8,
+    "normalGroupsFailed": 0,
+    "skippedDetails": [
+      "Test-TaskPilotStep4C.ps1: SKIP: synthetic in-transaction tampering hooks are restricted to an explicitly selected test provider."
+    ],
+    "startupCasesPassed": 23,
+    "startupAssertions": 393,
+    "startupPrivilegeSkips": 0,
+    "packagingChecks": 214,
+    "nativeInputOriginChecked": true,
+    "packagingPayloadFiles": 133,
+    "releaseGateChecksPassed": 12,
+    "handleChecksPassed": 8,
+    "additionalStorageRecoveryCasesPassed": 8,
+    "sharedBoundaryCasesPassed": 27,
+    "fileBoundaryObservations": 80,
+    "guardMutationChecks": 40,
+    "fileBoundaryUnverified": [],
+    "startupOutput": [
+      "PASS: A missing pointer never creates or guesses an empty database",
+      "PASS: Atomic pointer replacement retains both databases and the prior pointer",
+      "PASS: Malformed UTF8, duplicate JSON fields and unsupported pointer formats fail closed",
+      "PASS: Pointer file names reject traversal and missing DBs without fallback",
+      "PASS: Unsupported DB schema cannot replace a valid pointer or fall back to another DB",
+      "PASS: Store root, active pointer and DB links are rejected before reading or switching",
+      "PASS: Existing active stores require schema tables, history guards and the migration ledger",
+      "PASS: Retained diagnostics and migration backups do not block initialization retry",
+      "PASS: Cleanup is safe before initialization and releases partial stores and locks",
+      "PASS: Ordinary existing startup retains the entire cold database before pointer creation and writable open",
+      "PASS: A pre-existing pointer remains byte-identical after startup protection",
+      "PASS: Snapshot failure or untrusted verification metadata stops before pointer creation and original open",
+      "PASS: An external source change after snapshot is retained and stops startup before original open",
+      "PASS: Cold recovery sidecars, unsupported headers and damaged app schemas preserve original and pointer",
+      "PASS: Missing backup directories and linked backup paths stop before original open",
+      "PASS: Startup directly inspects legacy data and releases its cooperative source lock",
+      "PASS: Legacy conversion retains one summary confirmation before verified backup and import",
+      "PASS: Confirmed restore pauses before backup and retires the old Store before modal completion",
+      "PASS: Backup, restore and prepublication pointer failures resume only the prior UI and timer state",
+      "PASS: Postpublication pointer, log, dialog, Store close and form close failures still shut down safely",
+      "PASS: An uncertain pointer result shuts down without resuming writes to the old Store",
+      "PASS: A cancelled form close after publication disposes the paused main window",
+      "PASS: An open notification prevents restore before any backup or UI changes",
+      "Result: 23 GUI startup cases passed, 0 failed; 393 assertions; 0 privilege skips; no WinForms invoked."
+    ],
+    "aggregate": {
+      "Status": "NORMAL_PRODUCT_TESTS_PASSED_DISTRIBUTION_BLOCKED",
+      "SourceCommit": "fb7aa29c3db2d9815bc4d00594112802cdc24fbc",
+      "ProductEntry": "TaskPilot.exe",
+      "ProductBuilds": 1,
+      "SpecialFlavorBuilds": 0,
+      "NativeNormalGroupsPassed": 8,
+      "PublicReleaseGateChecks": 12,
+      "NormalSkippedDetails": [
+        "Test-TaskPilotStep4C.ps1: SKIP: synthetic in-transaction tampering hooks are restricted to an explicitly selected test provider."
+      ],
+      "MemoryCasesPassed": 8,
+      "SharedBoundaryCasesPassed": 27,
+      "NormalFixtureUnchanged": true,
+      "ActualExcelFilesGenerated": true,
+      "RuntimeAssemblySha256": "ccb7ffe9ea8f2e687d62a8349637c6e28adb020e7e4c311cb3dd268035e21a91",
+      "SharedBoundaryReport": "Isolated_0b61491bd1e840c4b557e7a07f954e8e.json",
+      "Windows10And11AcceptanceVerified": false,
+      "ApplicationLaunched": false,
+      "ProductionProfileAccessed": false,
+      "ExecutableGenerated": true,
+      "ExecutablePublished": false,
+      "DistributionZipPublished": false,
+      "GeneralDistributionBlocked": true,
+      "IndependentModeBlocked": true,
+      "FormalAcceptanceBlocked": true,
+      "FrozenFlavorSources": [
+        "acceptance/",
+        "local-validation/"
+      ],
+      "Reason": "Normal product and common-code regressions passed on Windows Server. No GUI launch or application artifact publication is authorized."
+    },
+    "authorizationScope": "CI did not launch GUI or access owner data. Its no-GUI result is not a prohibition on the separately authorized owner Windows 11 workflow."
+  },
+  "knownRemaining": [
+    "Windows 11 GUI/notifications/real Excel and local OS load behavior have not been measured here",
+    "Current startup snapshot requires a standalone DB and stops on recovery sidecars; no unsafe WAL byte-copy was enabled",
+    "Startup snapshots accumulate and require space",
+    "Unsigned local builds may be rejected by existing policy/security software; no bypass is supplied",
+    "Commercial distribution and licensing/signing/installation acceptance remain separate from owner testing"
+  ],
+  "environment": {
+    "cloudOs": "Linux",
+    "ownerWindowsPcConnected": false,
+    "ownerRegisteredDataAvailableHere": false,
+    "ownerRegisteredDataReadEditedResetOrMigratedHere": false,
+    "guiLaunchedHere": false
+  },
+  "safety": {
+    "mainModified": false,
+    "osProtectionOrExecutionPolicyChanged": false,
+    "originStreamsRemoved": false,
+    "unrelatedAppsOrPersonalFilesChanged": false,
+    "newIsolationFrameworkOrDedicatedExeAdded": false,
+    "lpacFailedEvidenceReclassified": false
+  },
+  "guide": "../development/NORMAL-DATA-VERIFICATION-ja.md",
+  "nativeAttempts": [
+    {
+      "runId": 46576120903,
+      "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46576120903",
+      "sourceCommit": "e3454910de0f62f87490f6f858ed868fbe2f6e48",
+      "conclusion": "failure",
+      "artifactId": 15452349430,
+      "artifactArchiveSha256": "sha256:120c472615cf8986da6019c330e61ccab56be3acd7fda598aff2e53a0142e35d",
+      "normalGroupsPassed": 7,
+      "normalGroupsFailed": 1,
+      "normalSkippedDetails": [
+        "Test-TaskPilotStep4C.ps1: SKIP: synthetic in-transaction tampering hooks are restricted to an explicitly selected test provider."
+      ],
+      "startupResult": [
+        "Result: 23 GUI startup cases passed, 0 failed; 393 assertions; 0 privilege skips; no WinForms invoked."
+      ],
+      "failedSuite": "tests/Test-BuildPackaging.ps1",
+      "cause": "New native test fixture used .NET Framework File.Open on an ADS-colon path; path validation threw NotSupportedException before the unreadable-origin assertion",
+      "normalExeBuilt": false,
+      "sharedRuntimeCasesExecuted": false,
+      "correction": "Use read-only Win32 CreateFileW/SafeFileHandle to lock the synthetic ADS; verify an accepted ZoneId1 fails only while locked"
+    },
+    {
+      "runId": 46576826113,
+      "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46576826113",
+      "sourceCommit": "5f1804a3bcf390f539df01a5799422527d16ff27",
+      "conclusion": "failure",
+      "artifactId": 15453920184,
+      "artifactArchiveSha256": "sha256:3461696f55c8015de95f17e7b74455ad36c5bd0445f7d53ffaa389edf71b538b",
+      "normalGroupsPassed": 7,
+      "normalGroupsFailed": 1,
+      "startupResult": [
+        "Result: 23 GUI startup cases passed, 0 failed; 393 assertions; 0 privilege skips; no WinForms invoked."
+      ],
+      "cause": "Compiler-origin case reused the previous license-corruption fixture; the valid pinned-hash refusal occurred before the intended origin refusal",
+      "correction": "Restore only the owned fixture notice from pristine dependencies and validate the complete baseline before marking the compiler; production check order and all assertions remain",
+      "normalExeBuilt": false,
+      "sharedRuntimeCasesExecuted": false
+    },
+    {
+      "runId": 46577300189,
+      "url": "https://github.com/daiki0902-chiba/TaskPilot/actions/runs/46577300189",
+      "sourceCommit": "fb7aa29c3db2d9815bc4d00594112802cdc24fbc",
+      "conclusion": "success",
+      "artifactId": 15452129722,
+      "artifactArchiveSha256": "sha256:9fc86de0a32dc02c06fe0741acb62ceeecc3ae7f914ab4612ef2fd264e15e6ad"
+    }
+  ],
+  "testFixtureFixes": [
+    "5f1804a3bcf390f539df01a5799422527d16ff27",
+    "fb7aa29c3db2d9815bc4d00594112802cdc24fbc"
+  ]
+}
