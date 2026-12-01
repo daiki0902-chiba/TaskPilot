@@ -17,6 +17,25 @@ function Assert-TPBuildNoLinks([string]$Path){
         $parent=[IO.Path]::GetDirectoryName($cursor);if($parent-eq$cursor){break};$cursor=$parent
     }
 }
+function Assert-TPBuildInputOrigin([string]$Path){
+    # A main-stream copy/extraction must not turn blocked downloaded code into
+    # an unmarked build input. Inspect only; never remove or rewrite any ADS.
+    # Other platforms cannot verify Windows origin metadata.
+    if([Environment]::OSVersion.Platform-ne[PlatformID]::Win32NT){return}
+    Assert-TPBuildNoLinks $Path
+    try{
+        $streams=@(Get-Item -LiteralPath $Path -Stream '*' -ErrorAction Stop)
+        $origin=@($streams|Where-Object {$_.Stream-ieq'Zone.Identifier'})
+        if($origin.Count-eq0){return}
+        if($origin.Count-ne1-or$origin[0].Length-gt65536){throw 'Origin metadata is ambiguous or too large.'}
+        $content=Get-Content -LiteralPath $Path -Stream Zone.Identifier -Raw -ErrorAction Stop
+        $sections=[regex]::Matches([string]$content,'(?m)^[ \t]*\[[^\r\n]*\][ \t]*\r?$')
+        $keys=[regex]::Matches([string]$content,'(?im)^[ \t]*ZoneId[ \t]*=')
+        $values=[regex]::Matches([string]$content,'(?im)^[ \t]*ZoneId[ \t]*=[ \t]*([0-4])[ \t]*\r?$')
+        if($sections.Count-ne1-or$sections[0].Value.Trim()-ine'[ZoneTransfer]'-or$keys.Count-ne1-or$values.Count-ne1-or$keys[0].Index-lt$sections[0].Index){throw 'Origin metadata has no single supported ZoneTransfer/ZoneId.'}
+        if([int]$values[0].Groups[1].Value-ge3){throw 'Internet/restricted origin (ZoneId 3/4) is blocked.'}
+    }catch{throw "Build input download-origin check stopped for '$Path'; input bytes and origin metadata were not changed. $($_.Exception.Message)"}
+}
 function Assert-TPBuildRelative([string]$Path){
     if([string]::IsNullOrWhiteSpace($Path)-or $Path.StartsWith('/')-or $Path.Contains('\')-or $Path.Contains(':')-or $Path-match'(^|/)\.\.?(/|$)'-or $Path-match'[\x00-\x1f]'){throw "Unsafe relative build path: $Path"}
 }
@@ -60,6 +79,7 @@ function Write-TPBuildNewText([string]$Path,[string]$Text,[bool]$Bom=$false){
 }
 function Copy-TPBuildNewFile([string]$Source,[string]$Destination,[string]$ExpectedSha){
     Assert-TPBuildNoLinks $Source;Assert-TPBuildNoLinks $Destination
+    Assert-TPBuildInputOrigin $Source
     $before=Get-TPBuildSha $Source
     if($ExpectedSha-and$before-cne$ExpectedSha){throw "Source hash changed: $Source"}
     $parent=[IO.Path]::GetDirectoryName($Destination)
@@ -93,11 +113,13 @@ function Assert-TPBuildPowerShell([string]$Path){
 }
 function Get-TPBuildLock([string]$Path){
     Assert-TPBuildNoLinks $Path
+    Assert-TPBuildInputOrigin $Path
     $lock=Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop
     if($lock.FormatVersion-ne1){throw 'Unsupported build dependency lock format.'}
     return $lock
 }
 function Expand-TPBuildPackage([string]$Archive,[string]$Target){
+    Assert-TPBuildInputOrigin $Archive
     if(Test-TPBuildPathExists $Target){throw "Package extraction target already exists: $Target"}
     $null=[IO.Directory]::CreateDirectory($Target)
     $zip=[IO.Compression.ZipFile]::OpenRead($Archive)
@@ -118,6 +140,7 @@ function Assert-TPBuildDependencyTree([string]$Root,$Lock){
     foreach($item in @($Lock.Downloads)){
         Assert-TPBuildRelative $item.Target
         $path=Join-Path $Root ($item.Target.Replace('/',[string][IO.Path]::DirectorySeparatorChar))
+        if([IO.File]::Exists($path)){Assert-TPBuildInputOrigin $path}
         if(-not[IO.File]::Exists($path)-or(Get-TPBuildSha $path)-cne$item.Sha256){throw "Missing/changed pinned dependency: $($item.Target). Run Get-TaskPilotBuildDependencies.ps1 into a NEW developer folder."}
     }
     foreach($module in @($Lock.Modules)){
@@ -130,6 +153,7 @@ function Assert-TPBuildDependencyTree([string]$Root,$Lock){
             $path=Join-Path $folder ($name.Replace('/',[string][IO.Path]::DirectorySeparatorChar))
             Assert-TPBuildNoLinks $path
             if(-not[IO.File]::Exists($path)){throw "Incomplete developer module payload: $($module.Id)/$name"}
+            Assert-TPBuildInputOrigin $path
             $stream=$entry.Open();try{$packageSha=Get-TPBuildStreamSha $stream}finally{$stream.Dispose()}
             if((Get-TPBuildSha $path)-cne$packageSha){throw "Modified developer module payload: $($module.Id)/$name"}
         }}finally{$zip.Dispose()}

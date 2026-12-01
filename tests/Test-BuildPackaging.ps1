@@ -40,13 +40,62 @@ Write-TPBuildNewText $notExe 'not an executable'
 Assert-BuildFailure {Assert-TPBuildWindowsX64GuiExe $notExe} 'MZ executable header' 'A text output must not pass EXE verification.'
 Assert-BuildFailure {Assert-TPBuildWindowsX64GuiExe (Join-Path $repo 'Modules/TaskPilot.Storage/provider/x64/SQLite.Interop.dll')} 'is a DLL' 'An x64 native DLL must not pass as a product executable.'
 if([Environment]::OSVersion.Platform-ne[PlatformID]::Win32NT){Assert-BuildFailure {& $build -Version 1.2.3.4 -DependencyRoot (Join-Path $root 'unused-dependencies') -OutputRoot (Join-Path $root 'unused-output')} 'requires 64-bit Windows PowerShell' 'A Linux run must not claim EXE compilation.'}
+$nativeOriginChecked=[Environment]::OSVersion.Platform-eq[PlatformID]::Win32NT
+if($nativeOriginChecked){
+    $originRoot=Join-Path $root 'synthetic-origin';$null=[IO.Directory]::CreateDirectory($originRoot)
+    $executed=Join-Path $originRoot 'must-not-execute.txt'
+    $blockedScript=Join-Path $originRoot 'blocked.ps1'
+    Write-TPBuildNewText $blockedScript ("[IO.File]::WriteAllText('"+$executed.Replace("'","''")+"','unexpected execution')")
+    $scriptHash=Get-TPBuildSha $blockedScript
+    Assert-TPBuildInputOrigin $blockedScript
+    Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash) 'An unmarked input check changed its bytes.'
+    $originCases=@("[ZoneTransfer]`r`nZoneId=3`r`n","[ZoneTransfer]`r`nZoneId=4`r`n","[ZoneTransfer]`r`nZoneId=5`r`n","[ZoneTransfer]`r`nZoneId=unknown`r`n","[ZoneTransfer]`r`nZoneId=1`r`nZoneId=3`r`n","[ZoneTransfer]`r`nHostUrl=https://example.invalid/`r`n","[Other]`r`nZoneId=1`r`n","ZoneId=1`r`n[ZoneTransfer]`r`n",('x'*65537))
+    foreach($originText in $originCases){
+        Set-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
+        Assert-BuildFailure {Assert-TPBuildInputOrigin $blockedScript} 'download-origin check stopped' 'Blocked or malformed origin metadata must fail closed.'
+        Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash-and(Get-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Origin refusal changed input bytes or its ADS.'
+    }
+    $originText="[ZoneTransfer]`r`nZoneId=3`r`n"
+    Set-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
+    $copiedScript=Join-Path $originRoot 'copy-must-not-exist.ps1'
+    Assert-BuildFailure {Copy-TPBuildNewFile $blockedScript $copiedScript $scriptHash;& $copiedScript} 'download-origin check stopped' 'A blocked script must be refused before a main-stream copy can execute it.'
+    Assert-BuildTest (-not[IO.File]::Exists($copiedScript)-and-not[IO.File]::Exists($executed)) 'A rejected input was copied or executed.'
+    $lockedOrigin=[IO.File]::Open(($blockedScript+':Zone.Identifier'),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+    try{Assert-BuildFailure {Assert-TPBuildInputOrigin $blockedScript} 'download-origin check stopped' 'Unreadable origin metadata must fail closed.'}finally{$lockedOrigin.Dispose()}
+    Assert-BuildTest ((Get-TPBuildSha $blockedScript)-ceq$scriptHash-and(Get-Content -LiteralPath $blockedScript -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Copy/read refusal changed input bytes or its ADS.'
+    $archiveSource=Join-Path $originRoot 'archive-source';$null=[IO.Directory]::CreateDirectory($archiveSource)
+    Write-TPBuildNewText (Join-Path $archiveSource 'payload.ps1') '# synthetic archive entry, never executed'
+    $blockedArchive=Join-Path $originRoot 'blocked.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($archiveSource,$blockedArchive)
+    $archiveHash=Get-TPBuildSha $blockedArchive
+    Set-Content -LiteralPath $blockedArchive -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
+    $extract=Join-Path $originRoot 'extract-must-not-exist'
+    Assert-BuildFailure {Expand-TPBuildPackage $blockedArchive $extract} 'download-origin check stopped' 'A blocked archive must fail before extraction creates any output.'
+    Assert-BuildTest (-not[IO.Directory]::Exists($extract)-and(Get-TPBuildSha $blockedArchive)-ceq$archiveHash-and(Get-Content -LiteralPath $blockedArchive -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Archive refusal created output or changed archive bytes/ADS.'
+    $cache=Join-Path $originRoot 'cache';$null=[IO.Directory]::CreateDirectory($cache)
+    $lockedDependency=Get-TPBuildLock (Join-Path $repo 'build/dependencies.lock.json')
+    $cachedArchive=Join-Path $cache $lockedDependency.Downloads[0].FileName
+    [IO.File]::Copy($blockedArchive,$cachedArchive)
+    Set-Content -LiteralPath $cachedArchive -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
+    $preparedRoot=Join-Path $originRoot 'dependency-output'
+    Assert-BuildFailure {& (Join-Path $repo 'tools/Get-TaskPilotBuildDependencies.ps1') -DestinationRoot $preparedRoot -PackageCache $cache -Offline} 'download-origin check stopped' 'The provisioner must reject a marked cache archive before copying or extracting it.'
+    Assert-BuildTest (-not[IO.File]::Exists((Join-Path $preparedRoot $lockedDependency.Downloads[0].Target))-and(Get-TPBuildSha $cachedArchive)-ceq$archiveHash-and(Get-Content -LiteralPath $cachedArchive -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'A rejected cached dependency was copied or its bytes/ADS changed.'
+    $allowed=Join-Path $originRoot 'local-zone.txt';Write-TPBuildNewText $allowed 'synthetic allowed local input'
+    foreach($zone in 0..2){
+        $allowedOrigin="[ZoneTransfer]`r`nZoneId=$zone`r`n"
+        Set-Content -LiteralPath $allowed -Stream Zone.Identifier -Value $allowedOrigin -NoNewline -Encoding ASCII -ErrorAction Stop
+        Assert-TPBuildInputOrigin $allowed
+        Assert-BuildTest ((Get-Content -LiteralPath $allowed -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$allowedOrigin) 'An allowed origin check changed its ADS.'
+    }
+}else{Write-Host 'SKIP: Windows input-origin ADS checks require native Windows; origin metadata was not verified.'}
 if(-not$DependencyRoot){
     Write-Host 'SKIP: Dependency payload tests require -DependencyRoot. Independent packaging safety checks passed.'
-    return [pscustomobject]@{Passed=$true;Checks=$checks;TestRoot=$root;SkippedDependencyPayload=$true;ExecutableGenerated=$false;WindowsExecutionVerified=$false}
+    return [pscustomobject]@{Passed=$true;Checks=$checks;TestRoot=$root;NativeInputOriginChecked=$nativeOriginChecked;SkippedDependencyPayload=$true;ExecutableGenerated=$false;WindowsExecutionVerified=$false}
 }
 $output=Join-Path $root 'never-created-output'
 $validated=& $build -Version 1.2.3.4 -DependencyRoot $DependencyRoot -OutputRoot $output -ValidateOnly
 Assert-BuildTest ($validated.Validated-and-not$validated.ExecutableGenerated-and-not$validated.WindowsExecutionVerified) 'Static validation must not claim an executable or Windows execution.'
+Assert-BuildTest ($validated.InputOriginChecked-eq$nativeOriginChecked) 'Static validation must identify whether Windows input origin was checked.'
 Assert-BuildTest (-not(Test-TPBuildPathExists $output)-and-not$validated.OutputCreated) 'ValidateOnly must create no output directory.'
 Assert-BuildTest ($validated.PayloadFiles-eq$validated.PayloadManifest.Count) 'Planned payload count differs from its manifest.'
 $names=@($validated.PayloadManifest|ForEach-Object{$_.Path})
@@ -95,6 +144,12 @@ foreach($file in @(Get-TPBuildFiles $DependencyRoot)){
 $notice=Join-Path $tamperedDeps 'Notices/LGPL-3.0.txt'
 [IO.File]::AppendAllText($notice,'changed license fixture')
 Assert-BuildFailure {& $build -Version 1.2.3.4 -DependencyRoot $tamperedDeps -OutputRoot $existingOutput -ValidateOnly} 'pinned dependency|third-party notice' 'Changed license must stop packaging.'
+if($nativeOriginChecked){
+    $markedCompiler=Join-Path $tamperedDeps 'ps2exe/1.0.17/ps2exe.psm1';$compilerHash=Get-TPBuildSha $markedCompiler
+    Set-Content -LiteralPath $markedCompiler -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
+    Assert-BuildFailure {& $build -Version 1.2.3.4 -DependencyRoot $tamperedDeps -OutputRoot $existingOutput -ValidateOnly} 'download-origin check stopped' 'Normal build validation must reject a marked compiler module before importing it.'
+    Assert-BuildTest ((Get-TPBuildSha $markedCompiler)-ceq$compilerHash-and(Get-Content -LiteralPath $markedCompiler -Stream Zone.Identifier -Raw -ErrorAction Stop)-ceq$originText) 'Normal build refusal changed compiler bytes or its ADS.'
+}
 Assert-BuildTest ((Get-TPBuildSha $sentinel)-ceq$sentinelHash) 'A failed packaging check modified an existing release.'
 
-[pscustomobject]@{Passed=$true;Checks=$checks;TestRoot=$root;PayloadFiles=$validated.PayloadFiles;SkippedDependencyPayload=$false;ExecutableGenerated=$false;WindowsExecutionVerified=$false;ExistingReleasePreserved=$true}
+[pscustomobject]@{Passed=$true;Checks=$checks;TestRoot=$root;PayloadFiles=$validated.PayloadFiles;NativeInputOriginChecked=$nativeOriginChecked;SkippedDependencyPayload=$false;ExecutableGenerated=$false;WindowsExecutionVerified=$false;ExistingReleasePreserved=$true}

@@ -15,6 +15,8 @@ param(
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version 2.0
 . (Join-Path $PSScriptRoot 'TaskPilot.BuildSupport.ps1')
+foreach($inputScript in @($PSCommandPath,(Join-Path $PSScriptRoot 'TaskPilot.BuildSupport.ps1'),(Join-Path $PSScriptRoot 'Build-TaskPilotRuntime.ps1'))){Assert-TPBuildInputOrigin $inputScript}
+$inputOriginChecked=[Environment]::OSVersion.Platform-eq[PlatformID]::Win32NT
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo=Get-TPBuildFullPath (Split-Path -Parent $PSScriptRoot)
 $stageRoot=$null;$releaseRoot=$null;$zipStage=$null;$zipFinal=$null
@@ -37,18 +39,20 @@ try{
     $customerReadme=Get-TPBuildFullPath $CustomerReadmePath
     if(-not[IO.File]::Exists($customerReadme)){throw 'Customer README is missing. Set -CustomerReadmePath to the final purchaser-facing document.'}
     $eula=$null;if($EulaPath){$eula=Get-TPBuildFullPath $EulaPath;if(-not[IO.File]::Exists($eula)){throw 'EulaPath is missing.'}}
-    $source=Join-Path $repo 'TaskPilot.ps1';Assert-TPBuildNoLinks $source;Assert-TPBuildPowerShell $source
+    $source=Join-Path $repo 'TaskPilot.ps1';Assert-TPBuildNoLinks $source;Assert-TPBuildInputOrigin $source;Assert-TPBuildPowerShell $source
     $sourceHash=Get-TPBuildSha $source
     $payload=New-Object 'Collections.Generic.List[object]'
     $seen=New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     function Add-Payload([string]$From,[string]$To,[string]$Component){
         Assert-TPBuildRelative $To;Assert-TPBuildNoLinks $From
         if(-not[IO.File]::Exists($From)){throw "Required payload file is missing: $From"}
+        Assert-TPBuildInputOrigin $From
         if(-not$seen.Add($To)){throw "Duplicate product payload path: $To"}
         $payload.Add([pscustomobject]@{Source=$From;Path=$To;Component=$Component;Sha256=Get-TPBuildSha $From})
     }
     $runtimeLockPath=Join-Path $repo 'build/runtime-files.json'
     Assert-TPBuildNoLinks $runtimeLockPath
+    Assert-TPBuildInputOrigin $runtimeLockPath
     $runtimeLock=Get-Content -LiteralPath $runtimeLockPath -Raw -Encoding UTF8|ConvertFrom-Json
     if($runtimeLock.FormatVersion-ne1){throw 'Unsupported runtime allowlist format.'}
     $runtimeFiles=New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -92,9 +96,10 @@ try{
     foreach($file in @(Get-TPBuildFiles (Join-Path $providerRoot 'ThirdPartyNotices'))){Add-Payload $file.FullName ('ThirdPartyNotices/SQLite/'+$file.Name) 'SQLite notices'}
     if($RequireSignature-and-not$SigningCertificateThumbprint){throw 'RequireSignature needs an existing developer code-signing certificate thumbprint; no certificate will be fabricated.'}
     $runtimeSource=Join-Path $repo 'Runtime/TaskPilot.TestSandbox.cs';Assert-TPBuildNoLinks $runtimeSource
+    Assert-TPBuildInputOrigin $runtimeSource
     $runtimeSourceHash=Get-TPBuildSha $runtimeSource
     $codecSourceHash=Get-TPBuildSha (Join-Path $repo 'Codec/TaskPilotMigrationCodec.cs')
-    if($ValidateOnly){return [pscustomobject]@{Validated=$true;Version=$Version;Architecture='x64';PayloadFiles=$payload.Count;PayloadManifest=@($payload.ToArray()|Select-Object Path,Component,Sha256);ExpectedGeneratedPaths=@('TaskPilot.exe','TaskPilot.exe.config','Runtime/TaskPilot.TestSandbox.dll','Codec/TaskPilotMigrationCodec.dll','BuildInfo.json','SoftwareBillOfMaterials.json','FileHashes.json');SourceSha256=$sourceHash;RuntimeGuardSourceSha256=$runtimeSourceHash;DependencyLockSha256=Get-TPBuildSha $lockPath;RuntimeAllowlistSha256=Get-TPBuildSha $runtimeLockPath;ExecutableGenerated=$false;WindowsExecutionVerified=$false;OutputCreated=$false}}
+    if($ValidateOnly){return [pscustomobject]@{Validated=$true;Version=$Version;Architecture='x64';InputOriginChecked=$inputOriginChecked;PayloadFiles=$payload.Count;PayloadManifest=@($payload.ToArray()|Select-Object Path,Component,Sha256);ExpectedGeneratedPaths=@('TaskPilot.exe','TaskPilot.exe.config','Runtime/TaskPilot.TestSandbox.dll','Codec/TaskPilotMigrationCodec.dll','BuildInfo.json','SoftwareBillOfMaterials.json','FileHashes.json');SourceSha256=$sourceHash;RuntimeGuardSourceSha256=$runtimeSourceHash;DependencyLockSha256=Get-TPBuildSha $lockPath;RuntimeAllowlistSha256=Get-TPBuildSha $runtimeLockPath;ExecutableGenerated=$false;WindowsExecutionVerified=$false;OutputCreated=$false}}
     $certificate=$null
     if($SigningCertificateThumbprint){
         $thumb=$SigningCertificateThumbprint.Replace(' ','')
@@ -118,6 +123,7 @@ try{
     if(-not$codecCompiled.Compiled-or$codecCompiled.SourceSha256-cne$codecSourceHash){throw 'Precompiled codec does not match its source.'}
     Copy-TPBuildNewFile $codecCompiled.AssemblyPath (Join-Path $stage 'Codec/TaskPilotMigrationCodec.dll') $codecCompiled.Sha256
     # Import only the explicitly provisioned, hash-verified compiler module.
+    foreach($compilerFile in @(Get-TPBuildFiles (Join-Path $dependency 'ps2exe/1.0.17'))){Assert-TPBuildInputOrigin $compilerFile.FullName}
     $compiler=Import-Module -Name (Join-Path $dependency 'ps2exe/1.0.17/ps2exe.psd1') -Force -PassThru -ErrorAction Stop
     if([string]$compiler.Version-ne'1.0.17'){throw 'Unexpected compiler version.'}
     $exe=Join-Path $stage 'TaskPilot.exe'
@@ -141,6 +147,7 @@ try{
     $buildInfo=[ordered]@{Product='TaskPilot';Version=$Version;Architecture='x64';BuiltAtUtc=[datetime]::UtcNow.ToString('o');BuildId=$buildId;PowerShell=$PSVersionTable.PSVersion.ToString();Clr=[Environment]::Version.ToString();SourceSha256=$sourceHash;RuntimeGuardSourceSha256=$runtimeSourceHash;RuntimeGuardSha256=$runtimeCompiled.Sha256;IndependentTestModeImplemented=$true;IndependentTestModeSupported=$false;IndependentTestModeReleaseBlocked=$true;DependencyLockSha256=Get-TPBuildSha $lockPath;RuntimeAllowlistSha256=Get-TPBuildSha $runtimeLockPath;Compiler='ps2exe1.0.17';ImportExcel='7.8.10';EPPlus='4.5.3.2';SQLiteProvider='1.0.119.0';SignatureStatus=$signatureStatus;RuntimeTestsExecutedByBuilder=$false;Windows10And11Acceptance='Not performed by build script';StartupDownloads=$false}
     $buildInfo['CodecSourceSha256']=$codecSourceHash
     $buildInfo['CodecRuntimeSha256']=$codecCompiled.Sha256
+    $buildInfo['InputOriginChecked']=$inputOriginChecked
     Write-TPBuildNewText (Join-Path $stage 'BuildInfo.json') (ConvertTo-Json -InputObject $buildInfo -Depth 8)
     $componentByPath=@{};foreach($entry in $payload){$componentByPath[$entry.Path]=$entry.Component}
     $componentByPath['TaskPilot.exe']='TaskPilot / ps2exe generated loader'

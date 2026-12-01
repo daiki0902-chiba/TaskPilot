@@ -3,6 +3,8 @@
 param([Parameter(Mandatory=$true)][string]$DestinationRoot,[string]$PackageCache,[switch]$Offline)
 $ErrorActionPreference='Stop';Set-StrictMode -Version 2.0
 . (Join-Path $PSScriptRoot 'TaskPilot.BuildSupport.ps1')
+foreach($inputScript in @($PSCommandPath,(Join-Path $PSScriptRoot 'TaskPilot.BuildSupport.ps1'))){Assert-TPBuildInputOrigin $inputScript}
+$inputOriginChecked=[Environment]::OSVersion.Platform-eq[PlatformID]::Win32NT
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo=Split-Path -Parent $PSScriptRoot
 $lockPath=Join-Path $repo 'build/dependencies.lock.json';$lock=Get-TPBuildLock $lockPath
@@ -28,6 +30,7 @@ try{
             $parent=[IO.Path]::GetDirectoryName($target);if(-not[IO.Directory]::Exists($parent)){$null=[IO.Directory]::CreateDirectory($parent)}
             if(Test-TPBuildPathExists $target){throw 'Unexpected existing dependency download target.'}
             Invoke-WebRequest -Uri $item.Url -UseBasicParsing -OutFile $target -ErrorAction Stop
+            Assert-TPBuildInputOrigin $target
             if((Get-TPBuildSha $target)-cne$item.Sha256){throw "Downloaded dependency hash does not match pinned lock: $($item.FileName). Nothing was executed."}
         }
     }
@@ -61,8 +64,8 @@ try{
         if((Get-TPBuildSha $target)-cne$notice.Sha256){throw "Pinned notice verification failed: $($notice.Target)"}
     }
     Assert-TPBuildDependencyTree $destination $lock
-    $receipt=[ordered]@{FormatVersion=1;PreparedAtUtc=[datetime]::UtcNow.ToString('o');DependencyLockSha256=Get-TPBuildSha $lockPath;InstalledToSystem=$false;ExecutedDownloadedCode=$false;Files=@(Get-TPBuildFiles $destination|ForEach-Object{[pscustomobject]@{Path=$_.FullName.Substring($destination.Length+1).Replace('\','/');Sha256=Get-TPBuildSha $_.FullName}})}
+    $receipt=[ordered]@{FormatVersion=1;PreparedAtUtc=[datetime]::UtcNow.ToString('o');DependencyLockSha256=Get-TPBuildSha $lockPath;InputOriginChecked=$inputOriginChecked;InstalledToSystem=$false;ExecutedDownloadedCode=$false;Files=@(Get-TPBuildFiles $destination|ForEach-Object{[pscustomobject]@{Path=$_.FullName.Substring($destination.Length+1).Replace('\','/');Sha256=Get-TPBuildSha $_.FullName}})}
     Write-TPBuildNewText (Join-Path $destination 'dependency-receipt.json') (ConvertTo-Json -InputObject $receipt -Depth 8)
-    [pscustomobject]@{DependencyRoot=$destination;Verified=$true;Modules=@($lock.Modules|Select-Object Id,Version);SystemModulesInstalled=$false;ExecutableGenerated=$false}
+    [pscustomobject]@{DependencyRoot=$destination;Verified=$true;InputOriginChecked=$inputOriginChecked;Modules=@($lock.Modules|Select-Object Id,Version);SystemModulesInstalled=$false;ExecutableGenerated=$false}
 }catch{throw "Developer dependency preparation failed; original packages/system settings were not modified and partial output is retained at '$destination'. $($_.Exception.Message)"}
 finally{[Net.ServicePointManager]::SecurityProtocol=$oldTls}
