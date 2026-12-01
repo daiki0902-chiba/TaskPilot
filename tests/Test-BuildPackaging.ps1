@@ -164,6 +164,11 @@ foreach($file in @(Get-TPBuildFiles $DependencyRoot)){
 $notice=Join-Path $tamperedDeps 'Notices/LGPL-3.0.txt'
 [IO.File]::AppendAllText($notice,'changed license fixture')
 Assert-BuildFailure {& $build -Version 1.2.3.4 -DependencyRoot $tamperedDeps -OutputRoot $existingOutput -ValidateOnly} 'pinned dependency|third-party notice' 'Changed license must stop packaging.'
+# Restore this fixture before testing a different refusal path.
+$pristineNotice=Join-Path $DependencyRoot 'Notices/LGPL-3.0.txt'
+[IO.File]::Delete($notice)
+Copy-TPBuildNewFile $pristineNotice $notice (Get-TPBuildSha $pristineNotice)
+Assert-TPBuildDependencyTree $tamperedDeps (Get-TPBuildLock (Join-Path $repo 'build/dependencies.lock.json'))
 if($nativeOriginChecked){
     $markedCompiler=Join-Path $tamperedDeps 'ps2exe/1.0.17/ps2exe.psm1';$compilerHash=Get-TPBuildSha $markedCompiler
     Set-Content -LiteralPath $markedCompiler -Stream Zone.Identifier -Value $originText -NoNewline -Encoding ASCII -ErrorAction Stop
