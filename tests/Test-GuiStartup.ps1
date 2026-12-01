@@ -268,8 +268,6 @@ try{
     # module still performs real copy, hashing and private-stage validation.
     $startupOriginalOpen=(Get-Command Open-TaskPilotStore).ScriptBlock
     $startupOriginalRestore=(Get-Command Restore-TaskPilotDatabase).ScriptBlock
-    $startupOriginalConfirm=(Get-Command Confirm-TPGuiLegacyInspection).ScriptBlock
-    $startupOriginalInspect=(Get-Command Test-TaskPilotLegacyData).ScriptBlock
     try{
         function Open-TaskPilotStore {
             param([string]$DatabasePath,[switch]$ReadOnly,[string]$TestProviderAssembly)
@@ -387,37 +385,94 @@ try{
                 [IO.Directory]::Delete($linked)
             }
         }
-        function Confirm-TPGuiLegacyInspection {$script:startupConsentEvents.Add('consent');return $script:startupConsent}
-        function Test-TaskPilotLegacyData {
-            param([string]$SourceRoot)
-            $script:startupConsentEvents.Add('inspection')
-            & $script:TPStorageModule {param($source) Test-TaskPilotLegacyData -SourceRoot $source} $SourceRoot
-        }
-        Case-Startup 'Legacy inspection refusal prevents source inspection and lock acquisition' {
-            $parent=Join-Path $startupTestRoot ('consent_'+[guid]::NewGuid().ToString('N'))
-            $source=Join-Path $parent 'legacy';$null=[IO.Directory]::CreateDirectory((Join-Path $source 'Data'))
-            $script:startupConsent=$false;$script:startupConsentEvents=New-Object 'Collections.Generic.List[string]'
-            Reject-Startup {Get-TPGuiLegacyInspection -SourceRoot $source} 'Declined inspection read legacy data.' '旧データの検査を中止'
-            Check-Startup (($script:startupConsentEvents-join',')-ceq'consent') 'Declined consent invoked the source inspector.'
-            Check-Startup (-not[IO.File]::Exists((Join-Path $parent 'TaskPilot.storage.lock'))) 'Declined consent created a legacy source lock.'
-        }
-        Case-Startup 'Legacy inspection consent precedes the actual synthetic source inspection' {
-            $parent=Join-Path $startupTestRoot ('consent_'+[guid]::NewGuid().ToString('N'))
+        Case-Startup 'Startup directly inspects legacy data and releases its cooperative source lock' {
+            $startupAst=(Get-Command Initialize-TPGuiApplication).ScriptBlock.Ast
+            $calls=@($startupAst.FindAll({param($node) $node-is[Management.Automation.Language.CommandAst]-and$node.GetCommandName()-ceq'Test-TaskPilotLegacyData'},$true))
+            Check-Startup ($calls.Count-eq1) 'Ordinary startup must directly inspect the legacy source once.'
+            $assignment=$calls[0].Parent.Parent
+            Check-Startup ($assignment-is[Management.Automation.Language.AssignmentStatementAst]-and$assignment.Left.Extent.Text-ceq'$inspection') 'Startup did not retain the direct inspection result.'
+            $parent=Join-Path $startupTestRoot ('inspection_'+[guid]::NewGuid().ToString('N'))
             $source=Join-Path $parent 'legacy';$null=[IO.Directory]::CreateDirectory((Join-Path $source 'Data'))
             foreach($entry in (New-MigrationDomainFixture -CoreOnly).GetEnumerator()){[IO.File]::WriteAllText((Join-Path $source $entry.Key),$entry.Value,[Text.UTF8Encoding]::new($true))}
-            $script:startupConsent=$true;$script:startupConsentEvents=New-Object 'Collections.Generic.List[string]'
-            $inspection=Get-TPGuiLegacyInspection -SourceRoot $source
-            Check-Startup (($script:startupConsentEvents-join',')-ceq'consent,inspection') 'Legacy inspection ran before consent.'
-            Check-Startup ($inspection.CanImport-and$inspection.Counts.tasks-eq3) 'Approved inspection did not inspect the real synthetic fixture.'
+            $LegacyRoot=$source
+            . ([scriptblock]::Create($assignment.Extent.Text))
+            Check-Startup ($inspection.CanImport-and$inspection.Counts.tasks-eq3) 'Startup did not inspect the actual synthetic legacy fixture.'
             $lockPath=Join-Path $parent 'TaskPilot.storage.lock'
-            Check-Startup ([IO.File]::Exists($lockPath)) 'Approved inspection did not take the existing source lock.'
+            Check-Startup ([IO.File]::Exists($lockPath)) 'Direct inspection did not take the existing source lock.'
             $lock=[IO.File]::Open($lockPath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None);$lock.Dispose()
         }
     }finally{
         Set-Item Function:\Open-TaskPilotStore -Value $startupOriginalOpen
         Set-Item Function:\Restore-TaskPilotDatabase -Value $startupOriginalRestore
-        Set-Item Function:\Confirm-TPGuiLegacyInspection -Value $startupOriginalConfirm
-        Set-Item Function:\Test-TaskPilotLegacyData -Value $startupOriginalInspect
+    }
+    Case-Startup 'Legacy conversion retains one summary confirmation before verified backup and import' {
+        # Run the actual legacy-startup branch; replace only its two WinForms
+        # messages and enum arguments so the conversion flow remains headless.
+        $startupAst=(Get-Command Initialize-TPGuiApplication).ScriptBlock.Ast
+        $inspectionCall=@($startupAst.FindAll({param($node) $node-is[Management.Automation.Language.CommandAst]-and$node.GetCommandName()-ceq'Test-TaskPilotLegacyData'},$true))[0]
+        $legacyBlock=$inspectionCall.Parent.Parent.Parent
+        $branchText=$legacyBlock.Extent.Text
+        $dialogs=@($legacyBlock.FindAll({param($node) $node-is[Management.Automation.Language.InvokeMemberExpressionAst]-and$node.Expression.Extent.Text-ceq'[System.Windows.Forms.MessageBox]'-and$node.Member.Value-ceq'Show'},$true))
+        Check-Startup ($dialogs.Count-eq2) 'Legacy startup must retain its conversion summary and completion message.'
+        foreach($dialog in @($dialogs|Sort-Object {$_.Extent.StartOffset} -Descending)){
+            $start=$dialog.Extent.StartOffset-$legacyBlock.Extent.StartOffset
+            $argumentsText=@($dialog.Arguments|ForEach-Object {$_.Extent.Text})-join' '
+            $branchText=$branchText.Remove($start,$dialog.Extent.Text.Length).Insert($start,('$(Show-StartupMigrationMessage '+$argumentsText+')'))
+        }
+        $branchText=$branchText.Replace('[System.Windows.Forms.MessageBoxButtons]::YesNo',"'YesNo'").Replace('[System.Windows.Forms.MessageBoxIcon]::Question',"'Question'").Replace('[System.Windows.Forms.DialogResult]::Yes',"'Yes'")
+        $legacyBranch=[scriptblock]::Create($branchText.Substring(1,$branchText.Length-2))
+        function Test-TaskPilotLegacyData {
+            param([string]$SourceRoot)
+            $script:startupMigrationEvents.Add('inspection')
+            $script:startupMigrationInspection=& $script:TPStorageModule {param($source) Test-TaskPilotLegacyData -SourceRoot $source} $SourceRoot
+            return $script:startupMigrationInspection
+        }
+        function Show-StartupMigrationMessage {
+            param([string]$Text,[string]$Caption,[string]$Buttons,[string]$Icon)
+            if($Buttons-ceq'YesNo'){
+                $script:startupMigrationEvents.Add('confirmation')
+                Check-Startup (-not[IO.File]::Exists($database)-and-not[IO.Directory]::Exists((Join-Path $LocalAppData 'TaskPilot4LegacyBackups'))) 'Conversion created a DB or backup before confirmation.'
+                Check-Startup ($Text.Contains(('タスク: '+$script:startupMigrationInspection.Counts.tasks)) -and $Text.Contains(('警告: '+$script:startupMigrationInspection.WarningCount)) -and $Text.Contains($reportPath)) 'Conversion confirmation omitted inspection counts, warnings or the report path.'
+                return $script:startupMigrationAnswer
+            }
+            $script:startupMigrationEvents.Add('completion')
+            Check-Startup ($script:startupMigrationResult.BackupVerified-and[IO.File]::Exists($database)) 'Completion preceded verified backup and database publication.'
+        }
+        function Import-TaskPilotLegacyData {
+            param([string]$SourceRoot,[string]$DatabasePath,[string]$BackupRoot,[string]$ExpectedManifestSha256,[switch]$Apply,[switch]$AcknowledgeWarnings)
+            Check-Startup (($script:startupMigrationEvents-join',')-ceq'inspection,confirmation'-and$script:startupMigrationAnswer-ceq'Yes') 'Import ran without the single approved conversion summary.'
+            Check-Startup ($Apply-and$AcknowledgeWarnings-and$ExpectedManifestSha256-ceq$script:startupMigrationInspection.ManifestSha256) 'Import lost the reviewed manifest or explicit warning acknowledgement.'
+            $script:startupMigrationEvents.Add('import')
+            $arguments=@{};foreach($key in $PSBoundParameters.Keys){$arguments[$key]=$PSBoundParameters[$key]}
+            foreach($key in $providerArgs.Keys){$arguments[$key]=$providerArgs[$key]}
+            $script:startupMigrationResult=& $script:TPStorageModule {param($a) Import-TaskPilotLegacyData @a} $arguments
+            return $script:startupMigrationResult
+        }
+        foreach($scenario in @('decline','inspection-error','approve')){
+            $LocalAppData=Join-Path $startupTestRoot ('conversion_'+[guid]::NewGuid().ToString('N'))
+            $LegacyRoot=Join-Path $LocalAppData 'legacy';$LogDir=Join-Path $LocalAppData 'logs';$database=Join-Path $LocalAppData 'TaskPilot.db'
+            $null=[IO.Directory]::CreateDirectory((Join-Path $LegacyRoot 'Data'));$null=[IO.Directory]::CreateDirectory($LogDir)
+            foreach($entry in (New-MigrationDomainFixture -CoreOnly).GetEnumerator()){[IO.File]::WriteAllText((Join-Path $LegacyRoot $entry.Key),$entry.Value,[Text.UTF8Encoding]::new($true))}
+            [IO.File]::WriteAllText((Join-Path $LegacyRoot 'Data/unknown.txt'),'Preserve this warning-bearing legacy file')
+            if($scenario-ceq'inspection-error'){[IO.File]::WriteAllText((Join-Path $LegacyRoot 'Data/NextId.txt'),'invalid')}
+            $before=& $script:TPStorageModule {param($source) Test-TaskPilotLegacyData -SourceRoot $source} $LegacyRoot
+            $script:startupMigrationEvents=New-Object 'Collections.Generic.List[string]'
+            $script:startupMigrationAnswer=if($scenario-ceq'decline'){'No'}else{'Yes'}
+            $script:startupMigrationResult=$null
+            if($scenario-ceq'approve'){
+                . $legacyBranch
+                Check-Startup (($script:startupMigrationEvents-join',')-ceq'inspection,confirmation,import,completion') 'Approved conversion changed inspection, confirmation, import or completion ordering.'
+                Check-Startup ($script:startupMigrationResult.BackupVerified-and-not$script:startupMigrationResult.LegacyFilesModified-and$script:startupMigrationResult.Counts.tasks-eq3) 'Approved conversion did not retain its full verified legacy backup and task data.'
+            }else{
+                $expectedError=if($scenario-ceq'decline'){'引き継ぎを中止'}else{'旧データの検査で'}
+                Reject-Startup {. $legacyBranch} ('Conversion proceeded after '+$scenario) $expectedError
+                $expectedEvents=if($scenario-ceq'decline'){'inspection,confirmation'}else{'inspection'}
+                Check-Startup (($script:startupMigrationEvents-join',')-ceq$expectedEvents) 'Declined or invalid conversion reached import or an unnecessary confirmation.'
+                Check-Startup (-not[IO.File]::Exists($database)-and-not[IO.Directory]::Exists((Join-Path $LocalAppData 'TaskPilot4LegacyBackups'))) 'Declined or invalid conversion created output data.'
+            }
+            $after=& $script:TPStorageModule {param($source) Test-TaskPilotLegacyData -SourceRoot $source} $LegacyRoot
+            Check-Startup ($before.ManifestSha256-ceq$after.ManifestSha256) 'Legacy startup changed the inspected source files.'
+        }
     }
     # Exercise the confirmed restore coordinator with real synthetic SQLite
     # snapshots and pointer writes. Only dialogs, forms and timer are replaced.

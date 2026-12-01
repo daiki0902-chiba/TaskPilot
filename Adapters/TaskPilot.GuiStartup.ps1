@@ -190,15 +190,6 @@ function Open-TPGuiExistingDatabaseForStartup {
     if(-not[IO.File]::Exists($pointer)){Set-TPGuiActiveDatabasePath -StoreRoot $rootFull -DatabasePath $source @providerArguments}
     return Open-TaskPilotStore -DatabasePath $source @providerArguments
 }
-function Confirm-TPGuiLegacyInspection {
-    $question="既存のTaskPilotデータを検査します。`r`n承諾後に旧CSV・JSONなどを読み取り、検査結果を表示します。`r`n引き継ぎと完全バックアップの実行前には、検査結果を確認してもう一度承諾してください。`r`n`r`n検査を開始しますか？"
-    return [System.Windows.Forms.MessageBox]::Show($question,'TaskPilot データ検査',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question)-eq[System.Windows.Forms.DialogResult]::Yes
-}
-function Get-TPGuiLegacyInspection {
-    param([Parameter(Mandatory=$true)][string]$SourceRoot)
-    if(-not(Confirm-TPGuiLegacyInspection)){throw '旧データの検査を中止しました。旧データは読み取っていません。'}
-    return Test-TaskPilotLegacyData -SourceRoot $SourceRoot
-}
 function Initialize-TPGuiApplication {
     foreach($name in @('TPAppLock','TPLegacyLock','TPGuiStore')){
         $existing=Get-Variable -Name $name -Scope Script -ErrorAction SilentlyContinue
@@ -224,7 +215,7 @@ function Initialize-TPGuiApplication {
     $databaseExists=if(Test-TPGuiIsolatedMode){(Get-TPGuiSandbox).Exists($database)}else{[IO.File]::Exists($database)}
     if(-not$databaseExists){
         if(-not(Test-TPGuiIsolatedMode)-and[IO.Directory]::Exists($LegacyRoot)){
-            $inspection=Get-TPGuiLegacyInspection -SourceRoot $LegacyRoot
+            $inspection=Test-TaskPilotLegacyData -SourceRoot $LegacyRoot
             $reportPath=Join-Path $LogDir ('MigrationInspection_'+[guid]::NewGuid().ToString('N')+'.json')
             [IO.File]::WriteAllText($reportPath,($inspection|ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($true))
             if(-not$inspection.CanImport){throw "旧データの検査で $($inspection.ErrorCount) 件のエラーが見つかりました。元データは変更していません。検査結果: $reportPath"}
